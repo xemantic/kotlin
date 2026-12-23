@@ -178,3 +178,104 @@ exit:
   call void @LeaveFrame(ptr %slots, i32 0, i32 3)
   ret void
 }
+
+declare void @throwOutOfBounds() noreturn
+
+; GC can't run before the frame is left, and the function that throws doesn't
+; get the object: no frame.
+; CHECK-LABEL: define i8 @boundsCheck(
+define i8 @boundsCheck(ptr %array, i32 %i) {
+  ; CHECK-NOT: EnterFrame
+  ; CHECK-NOT: LeaveFrame
+  ; CHECK: unreachable
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  %a = load ptr, ptr %array
+  store ptr %a, ptr %s2
+  %size = load i32, ptr %a
+  %ok = icmp ult i32 %i, %size
+  br i1 %ok, label %in, label %out
+in:
+  %element = getelementptr i8, ptr %a, i32 %i
+  %v = load i8, ptr %element
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret i8 %v
+out:
+  call void @throwOutOfBounds()
+  unreachable
+}
+
+; The function that throws gets the object: the store stays.
+; CHECK-LABEL: define void @throwsWithObject(
+define void @throwsWithObject(ptr %array, i1 %c) {
+  ; CHECK: call void @EnterFrame
+  ; CHECK: store ptr %a
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  %a = load ptr, ptr %array
+  store ptr %a, ptr %s2
+  br i1 %c, label %in, label %out
+in:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+out:
+  call void @throw(ptr %a)
+  unreachable
+}
+
+; GC may run in the next iteration, while the object is still in use.
+; CHECK-LABEL: define void @gcInNextIteration(
+define void @gcInNextIteration(ptr %array, i1 %c) {
+  ; CHECK: call void @EnterFrame
+  ; CHECK: store ptr %a
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  br label %loop
+loop:
+  call void @gc()
+  %a = load ptr, ptr %array
+  store ptr %a, ptr %s2
+  br i1 %c, label %loop, label %exit
+exit:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+}
+
+declare void @Kotlin_mm_switchThreadStateNative() nounwind
+declare void @Kotlin_mm_switchThreadStateRunnable() nounwind
+
+; GC may look at the frames while C code runs: enter before that.
+; CHECK-LABEL: define void @callsC(
+define void @callsC(i1 %c) personality ptr @__gxx_personality_v0 {
+  ; CHECK: call void @EnterFrame
+  ; CHECK: call void @Kotlin_mm_switchThreadStateNative
+  ; CHECK-NOT: EnterFrame
+  ; CHECK: ret void
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  br i1 %c, label %do, label %exit
+do:
+  call void @Kotlin_mm_switchThreadStateNative()
+  invoke void @gc() to label %ok unwind label %pad
+ok:
+  call void @Kotlin_mm_switchThreadStateRunnable()
+  br label %exit
+exit:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+pad:
+  %lp = landingpad { ptr, i32 } catch ptr null
+  call void @Kotlin_mm_switchThreadStateRunnable()
+  call void @SetCurrentFrame(ptr %slots)
+  %e = call ptr @allocate(ptr %s2)
+  call void @throw(ptr %e)
+  unreachable
+}

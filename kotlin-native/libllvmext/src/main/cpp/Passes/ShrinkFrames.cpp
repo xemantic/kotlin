@@ -35,6 +35,7 @@ STATISTIC(NumSunk, "Number of frames moved down");
 STATISTIC(NumCompacted, "Number of frames that became smaller");
 STATISTIC(NumSlots, "Number of slots seen");
 STATISTIC(NumSlotsRemoved, "Number of slots removed");
+STATISTIC(NumStoresRemoved, "Number of stores without GC after them removed");
 STATISTIC(NumUnknown, "Number of frames not understood");
 STATISTIC(NumMixedLeave, "Number of frames kept: leaving them is shared");
 
@@ -42,6 +43,12 @@ static constexpr StringRef EnterName = "EnterFrame";
 static constexpr StringRef LeaveName = "LeaveFrame";
 static constexpr StringRef SetCurrentName = "SetCurrentFrame";
 static constexpr StringRef GetCurrentName = "getCurrentFrame";
+
+/// While a thread is in the native state, GC may look at its frames at any
+/// moment. So they may only change in the runnable state.
+static constexpr StringRef ToNativeName = "Kotlin_mm_switchThreadStateNative";
+static constexpr StringRef ToRunnableName =
+    "Kotlin_mm_switchThreadStateRunnable";
 
 static CallBase *asCallTo(Value *V, StringRef Name) {
   auto *Call = dyn_cast<CallBase>(V);
@@ -54,6 +61,19 @@ static CallBase *asCallTo(Value *V, StringRef Name) {
 static bool isFrameFunctionCall(Instruction &I) {
   return asCallTo(&I, EnterName) || asCallTo(&I, LeaveName) ||
          asCallTo(&I, SetCurrentName) || asCallTo(&I, GetCurrentName);
+}
+
+/// May the state of the thread change here? The runtime's own functions, which
+/// may have been inlined, switch it with an atomic write.
+static bool maySwitchState(const Instruction &I) {
+  if (auto *Call = dyn_cast<CallBase>(&I)) {
+    auto *Callee = Call->getCalledFunction();
+    return Callee && (Callee->getName() == ToNativeName ||
+                      Callee->getName() == ToRunnableName);
+  }
+  if (auto *Store = dyn_cast<StoreInst>(&I))
+    return Store->isAtomic();
+  return isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I);
 }
 
 namespace {
@@ -110,6 +130,7 @@ private:
   bool collectUses(Frame &Fr);
   bool isZeroInit(Instruction *I) const;
   void dropConstants(Frame &Fr);
+  void dropUnneededStores(Frame &Fr);
   void splitNoReturnPaths();
   bool sink(Frame &Fr);
   void compact(Frame &Fr);
@@ -118,6 +139,7 @@ private:
   bool addPointsBeforeLandingPads(CallBase *SetCurrent, const Frame &Fr,
                                   SmallVectorImpl<Instruction *> &Points);
   bool isActiveAt(const Frame &Other, Instruction *Point);
+  void findNative();
 
   Function &F;
   const DataLayout &DL;
@@ -125,6 +147,8 @@ private:
   LoopInfo &LI;
   uint64_t OverlaySlots = 0;
   SmallVector<Frame, 0> Frames;
+  /// Blocks at whose start the thread may be in the native state.
+  SmallPtrSet<BasicBlock *, 16> MaybeNative;
 };
 
 } // namespace
@@ -403,6 +427,27 @@ void FrameShrinker::remove(Frame &Fr) {
   Fr.Enter = nullptr;
 }
 
+/// A function starts in the runnable state.
+void FrameShrinker::findNative() {
+  SmallVector<BasicBlock *> Worklist;
+  SmallPtrSet<BasicBlock *, 16> Unchanged;
+  for (auto &BB : F) {
+    std::optional<bool> AtEnd;
+    for (auto &I : BB)
+      if (maySwitchState(I))
+        AtEnd = !asCallTo(&I, ToRunnableName);
+    if (!AtEnd)
+      Unchanged.insert(&BB);
+    else if (*AtEnd)
+      append_range(Worklist, successors(&BB));
+  }
+  while (!Worklist.empty()) {
+    auto *BB = Worklist.pop_back_val();
+    if (MaybeNative.insert(BB).second && Unchanged.contains(BB))
+      append_range(Worklist, successors(BB));
+  }
+}
+
 bool FrameShrinker::sink(Frame &Fr) {
   SmallVector<Instruction *> Points;
   for (auto &Use : Fr.Uses)
@@ -434,7 +479,8 @@ bool FrameShrinker::sink(Frame &Fr) {
       BB = DT.getNode(L->getHeader())->getIDom()->getBlock();
     }
     // A pad starts with a stale current frame.
-    while (BB != OldBB && (BB->isEHPad() || !DT.dominates(OldBB, BB)))
+    while (BB != OldBB && (BB->isEHPad() || MaybeNative.contains(BB) ||
+                           !DT.dominates(OldBB, BB)))
       BB = DT.getNode(BB)->getIDom()->getBlock();
     if (BB == OldBB)
       return false;
@@ -442,6 +488,14 @@ bool FrameShrinker::sink(Frame &Fr) {
     for (auto *Point : Points)
       if (Point->getParent() == BB && Point->comesBefore(Before))
         Before = Point;
+    for (auto &I : *BB) {
+      if (&I == Before)
+        break;
+      if (maySwitchState(I)) {
+        Before = &I;
+        break;
+      }
+    }
     if (isa<PHINode>(Before))
       return false;
     // Frames form a stack: don't enter this one inside of another that used to
@@ -488,6 +542,8 @@ bool FrameShrinker::sink(Frame &Fr) {
     for (auto &I : *LeaveBB) {
       if (&I == Leave)
         break;
+      if (maySwitchState(I))
+        return false;
       if (auto *Call = dyn_cast<CallBase>(&I))
         if (!isa<IntrinsicInst>(Call)) {
           ++NumMixedLeave;
@@ -549,6 +605,90 @@ void FrameShrinker::dropConstants(Frame &Fr) {
   });
 }
 
+/// Can GC run during this instruction while this function still needs the
+/// objects that it keeps in its frames?
+static bool needsRoots(const Instruction &I) {
+  auto *Call = dyn_cast<CallBase>(&I);
+  if (!Call || isa<IntrinsicInst>(Call))
+    return false;
+  auto *Callee = Call->getCalledFunction();
+  if (Callee && (Callee->getName() == EnterName ||
+                 Callee->getName() == LeaveName ||
+                 Callee->getName() == SetCurrentName))
+    return false;
+  // A failed bounds check, for example. The callee doesn't get any object, and
+  // no code of this function runs after it: a `call`, unlike an `invoke`, has
+  // no handler here.
+  if (isa<CallInst>(Call) && Call->doesNotReturn() &&
+      isa_and_nonnull<UnreachableInst>(Call->getNextNode()) &&
+      none_of(Call->args(), [](const Use &Arg) {
+        return !Arg->getType()->isIntOrIntVectorTy() &&
+               !Arg->getType()->isFPOrFPVectorTy() && !isa<Constant>(Arg);
+      }))
+    return false;
+  return true;
+}
+
+/// A reference in a slot matters only to GC, and GC runs only inside of calls.
+/// So a store isn't needed if the frame is always left before the next one.
+/// An older value may stay in the slot instead. It's still a valid root.
+void FrameShrinker::dropUnneededStores(Frame &Fr) {
+  if (!Fr.CanCompact || !Fr.SetCurrents.empty())
+    return;
+  BitVector OnlyStored(Fr.Size, true);
+  for (auto &Use : Fr.Uses) {
+    if (Use.First + Use.Count > Fr.Size)
+      return;
+    if (Use.Count != 1 || Use.First < OverlaySlots ||
+        !isa<StoreInst>(Use.User))
+      OnlyStored.reset(Use.First, Use.First + Use.Count);
+  }
+
+  // From `I` on: true if roots are needed, false if the frame is left first.
+  auto Scan = [&](BasicBlock::iterator I,
+                  BasicBlock::iterator E) -> std::optional<bool> {
+    for (; I != E; ++I) {
+      if (needsRoots(*I))
+        return true;
+      if (auto *Call = dyn_cast<CallBase>(&*I))
+        if (is_contained(Fr.Leaves, Call))
+          return false;
+    }
+    return std::nullopt;
+  };
+  // Blocks at whose start the roots may still be needed.
+  SmallPtrSet<BasicBlock *, 32> Needed, Through;
+  SmallVector<BasicBlock *> Worklist;
+  for (auto &BB : F) {
+    auto Result = Scan(BB.begin(), BB.end());
+    if (!Result)
+      Through.insert(&BB);
+    else if (*Result)
+      Worklist.push_back(&BB);
+  }
+  while (!Worklist.empty()) {
+    auto *BB = Worklist.pop_back_val();
+    if (!Needed.insert(BB).second)
+      continue;
+    for (auto *Pred : predecessors(BB))
+      if (Through.contains(Pred))
+        Worklist.push_back(Pred);
+  }
+  erase_if(Fr.Uses, [&](const SlotUse &Use) {
+    if (!OnlyStored.test(Use.First))
+      return false;
+    auto *BB = Use.User->getParent();
+    auto Result = Scan(std::next(Use.User->getIterator()), BB->end());
+    if (Result ? *Result
+               : any_of(successors(BB),
+                        [&](BasicBlock *Next) { return Needed.contains(Next); }))
+      return false;
+    Use.User->eraseFromParent();
+    ++NumStoresRemoved;
+    return true;
+  });
+}
+
 /// Paths that never return from the function, because they throw, get a frame of
 /// their own. It's entered at the start of such a path, and nobody leaves it:
 /// whoever catches the exception restores the frame of the catching function.
@@ -579,6 +719,10 @@ void FrameShrinker::splitNoReturnPaths() {
     return !Returning.contains(BB) && !AfterPad.contains(BB) &&
            BB != &F.getEntryBlock() && DT.isReachableFromEntry(BB);
   };
+  // The new frame is entered at the start of a block.
+  for (auto &BB : F)
+    if (MaybeNative.contains(&BB) && IsNoReturn(&BB))
+      return;
 
   uint64_t PtrSize = DL.getPointerSize();
   SlotSharing Sharing;
@@ -790,8 +934,11 @@ bool FrameShrinker::run() {
   if (Frames.empty())
     return false;
 
-  for (auto &Fr : Frames)
+  findNative();
+  for (auto &Fr : Frames) {
     dropConstants(Fr);
+    dropUnneededStores(Fr);
+  }
   splitNoReturnPaths();
   for (auto &Fr : Frames) {
     if (Fr.Uses.empty() && Fr.SetCurrents.empty()) {
@@ -824,7 +971,8 @@ PreservedAnalyses ShrinkFramesPass::run(Function &F,
 
 PreservedAnalyses KeepFramesPass::run(Module &M, ModuleAnalysisManager &AM) {
   SmallVector<GlobalValue *> Kept;
-  for (auto Name : {EnterName, LeaveName, SetCurrentName, GetCurrentName}) {
+  for (auto Name : {EnterName, LeaveName, SetCurrentName, GetCurrentName,
+                    ToNativeName, ToRunnableName}) {
     if (auto *F = M.getFunction(Name)) {
       F->removeFnAttr(Attribute::AlwaysInline);
       F->removeFnAttr(Attribute::InlineHint);
@@ -843,15 +991,17 @@ PreservedAnalyses InlineFramesPass::run(Module &M, ModuleAnalysisManager &AM) {
          << NumRemoved.getValue() << ", moved down " << NumSunk.getValue()
          << ", made smaller " << NumCompacted.getValue() << ", slots "
          << NumSlots.getValue() << ", removed " << NumSlotsRemoved.getValue()
-         << ", for throwing " << NumNoReturn.getValue() << ", unknown " << NumUnknown.getValue() << ", shared leave "
+         << ", for throwing " << NumNoReturn.getValue() << ", stores removed " << NumStoresRemoved.getValue() << ", unknown " << NumUnknown.getValue() << ", shared leave "
          << NumMixedLeave.getValue() << "\n";
 #endif
   removeFromUsedLists(M, [](Constant *C) {
     auto Name = C->stripPointerCasts()->getName();
     return Name == EnterName || Name == LeaveName || Name == SetCurrentName ||
-           Name == GetCurrentName;
+           Name == GetCurrentName || Name == ToNativeName ||
+           Name == ToRunnableName;
   });
-  for (auto Name : {EnterName, LeaveName, SetCurrentName, GetCurrentName}) {
+  for (auto Name : {EnterName, LeaveName, SetCurrentName, GetCurrentName,
+                    ToNativeName, ToRunnableName}) {
     auto *F = M.getFunction(Name);
     if (!F || F->isDeclaration())
       continue;
