@@ -418,7 +418,7 @@ class RemoveRedundantSafepointsPipeline(config: LlvmPipelineConfig, performanceM
         val arg = if (config.shouldInlineSafepoints) "<inline>" else ""
         add("function(kotlin-remove-sp$arg)")
         // What has been inlined is not optimized yet.
-        if (config.shrinkFrames) add("function(simplifycfg,early-cse<memssa>,instcombine,simplifycfg)")
+        if (config.shrinkFrames) add("function(simplifycfg,early-cse<memssa>,instcombine<no-verify-fixpoint>,simplifycfg)")
     }
 }
 
