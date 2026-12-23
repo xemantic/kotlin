@@ -12,6 +12,7 @@
 #include "llvm/Passes/StandardInstrumentations.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/PGOOptions.h"
 
 #include <mutex>
 
@@ -112,7 +113,8 @@ LLVMErrorRef LLVMKotlinRunPasses(LLVMModuleRef M, const char *Passes,
                                  LLVMTargetMachineRef TM, int InlinerThreshold,
                                  LLVMKotlinPassesProfileRef *Profile,
                                  const char *SaveIRAfterPasses,
-                                 const char *SaveIRDirectory) {
+                                 const char *SaveIRDirectory,
+                                 int PGOInstrument, const char *PGOProfile) {
   // Implementation is taken from
   // https://github.com/Kotlin/llvm-project/blob/0fa53d5183ec3c0654631d719dd6dfa7a270ca98/llvm/lib/Passes/PassBuilderBindings.cpp#L47
   TargetMachine *Machine = unwrap(TM);
@@ -126,8 +128,17 @@ LLVMErrorRef LLVMKotlinRunPasses(LLVMModuleRef M, const char *Passes,
   PipelineTuningOptions PTO;
   PTO.InlinerThreshold = InlinerThreshold;
   PTO.MaxDevirtIterations = 0;
+  // Added by both `default<O*>` and `lto<O*>`, what makes the module invalid when
+  // there is a profile.
+  PTO.CallGraphProfile = false;
   PassInstrumentationCallbacks PIC;
-  PassBuilder PB(Machine, PTO, std::nullopt, &PIC);
+  std::optional<PGOOptions> PGO;
+  if (PGOInstrument != 0) {
+    PGO = PGOOptions("", "", "", "", PGOOptions::IRInstr);
+  } else if (PGOProfile != nullptr) {
+    PGO = PGOOptions(PGOProfile, "", "", "", PGOOptions::IRUse);
+  }
+  PassBuilder PB(Machine, PTO, PGO, &PIC);
 
   // Register all Kotlin passes.
   getKotlinPluginInfo().RegisterPassBuilderCallbacks(PB);

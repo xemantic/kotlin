@@ -54,6 +54,10 @@ data class LlvmPipelineConfig(
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
+        val shrinkFrames: Boolean = false,
+        val removeAcyclicSafepoints: Boolean = false,
+        val pgoInstrument: Boolean = false,
+        val pgoProfile: String? = null,
 ) {
     /**
      * Create a copy of [LlvmPipelineConfig] setting up options to dump IR
@@ -217,6 +221,11 @@ internal fun createLTOFinalPipelineConfig(
             sspMode = config.stackProtectorMode,
             runLLVMPassesInCompiler = config.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
+            // Both need the whole program.
+            shrinkFrames = config.shrinkFrames && closedWorld && context.shouldOptimize() && !config.runLLVMPassesInCompiler,
+            removeAcyclicSafepoints = config.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !config.runLLVMPassesInCompiler,
+            pgoInstrument = config.pgoInstrument,
+            pgoProfile = config.pgoProfile,
     )
 }
 
@@ -229,6 +238,8 @@ abstract class LlvmOptimizationPipeline(
 
     abstract val pipelineName: String
     abstract val passes: List<String>
+    open val pgoInstrument: Boolean get() = false
+    open val pgoProfile: String? get() = null
     val optimizationFlag = when (config.sizeLevel) {
         LlvmSizeLevel.NONE -> "O${config.optimizationLevel.value}"
         LlvmSizeLevel.DEFAULT -> "Os"
@@ -281,6 +292,8 @@ abstract class LlvmOptimizationPipeline(
                     Profile = it,
                     SaveIRAfterPasses = config.saveIrAfterPasses.joinToString(",").takeIf { it.isNotEmpty() },
                     SaveIRDirectory = config.saveIrDirectory?.absolutePath,
+                    PGOInstrument = if (pgoInstrument) 1 else 0,
+                    PGOProfile = pgoProfile,
             )
         }
         require(errorCode == null) {
@@ -326,10 +339,15 @@ class MandatoryOptimizationPipeline(config: LlvmPipelineConfig, performanceManag
     }
 }
 
-class ModuleOptimizationPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
+class ModuleOptimizationPipeline(private val config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
         LlvmOptimizationPipeline(config, performanceManager, logger) {
     override val pipelineName = "llvm-default"
-    override val passes = listOf(config.modulePasses ?: "default<$optimizationFlag>")
+    override val passes = buildList {
+        if (config.shrinkFrames) add("kotlin-keep-frames")
+        add(config.modulePasses ?: "default<$optimizationFlag>")
+    }
+    override val pgoInstrument get() = config.pgoInstrument
+    override val pgoProfile get() = config.pgoProfile
 }
 
 class LTOOptimizationPipeline(config: LlvmPipelineConfig, performanceManager: PerformanceManager?, logger: LoggingContext? = null) :
@@ -339,7 +357,8 @@ class LTOOptimizationPipeline(config: LlvmPipelineConfig, performanceManager: Pe
             if (config.ltoPasses != null) listOf(config.ltoPasses)
             else buildList {
                 if (config.internalize) {
-                    add("internalize")
+                    // The profiling runtime looks for this variable to know the kind of the profile.
+                    add(if (config.pgoInstrument) "internalize<preserve-gv=__llvm_profile_raw_version>" else "internalize")
                 }
 
                 if (config.globalDce) {
@@ -391,8 +410,15 @@ class RemoveRedundantSafepointsPipeline(config: LlvmPipelineConfig, performanceM
         LlvmOptimizationPipeline(config, performanceManager, logger) {
     override val pipelineName = "llvm-remove-sp"
     override val passes = buildList {
+        if (config.removeAcyclicSafepoints) add("kotlin-remove-acyclic-sp")
+        if (config.shrinkFrames) {
+            add("function(kotlin-shrink-frames)")
+            add("kotlin-inline-frames")
+        }
         val arg = if (config.shouldInlineSafepoints) "<inline>" else ""
         add("function(kotlin-remove-sp$arg)")
+        // What has been inlined is not optimized yet.
+        if (config.shrinkFrames) add("function(simplifycfg,early-cse<memssa>,instcombine,simplifycfg)")
     }
 }
 

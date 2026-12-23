@@ -8,7 +8,9 @@
 #include "Passes/HideSymbols.h"
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
+#include "Passes/RemoveAcyclicSafepoints.h"
 #include "Passes/RemoveRedundantSafepoints.h"
+#include "Passes/ShrinkFrames.h"
 
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Error.h"
@@ -75,6 +77,18 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                     PM.addPass(HideSymbolsPass());
                     return true;
                   }
+                  if (parsePass(Name, "kotlin-keep-frames")) {
+                    PM.addPass(KeepFramesPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-inline-frames")) {
+                    PM.addPass(InlineFramesPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-acyclic-sp")) {
+                    PM.addPass(RemoveAcyclicSafepointsPass());
+                    return true;
+                  }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
                     PM.addPass(ModuleCallsCheckerPass());
                     return true;
@@ -96,6 +110,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   if (auto Param = parsePass(Name, "kotlin-remove-sp",
                                              ParseShouldInlineSafepoints)) {
                     PM.addPass(RemoveRedundantSafepointsPass(*Param));
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-shrink-frames")) {
+                    PM.addPass(ShrinkFramesPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker")) {

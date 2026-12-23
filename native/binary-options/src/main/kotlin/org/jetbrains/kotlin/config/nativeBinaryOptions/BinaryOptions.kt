@@ -111,6 +111,18 @@ object BinaryOptions : BinaryOptionRegistry() {
 
     val preCodegenInlineThreshold by uintOption()
 
+    /** Make shadow stack frames smaller and enter them later, or not at all. Only for optimized binaries. */
+    val shrinkFrames by booleanOption()
+
+    /** Remove the prologue safepoints that are not on a cycle of the call graph. Only for optimized binaries. */
+    val removeAcyclicSafepoints by booleanOption()
+
+    /** Make a binary that writes a profile of its run (`LLVM_PROFILE_FILE`). It has to be linked with `libclang_rt.profile.a`. */
+    val pgoInstrument by booleanOption()
+
+    /** Path to a profile, merged with `llvm-profdata`, to optimize with. */
+    val pgoProfile by stringOption()
+
     val enableDebugTransparentStepping by booleanOption()
 
     val debugCompilationDir by stringOption()

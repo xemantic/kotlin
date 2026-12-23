@@ -25,6 +25,10 @@ void LLVMKotlinSetNoTailCall(LLVMValueRef Call);
 /// When `Profile` is not `NULL` also collect profiling data and store the
 /// result in it.
 ///
+/// When `PGOInstrument` is not 0, `default<O*>` adds counters that make the
+/// program write a profile. When `PGOProfile` is not `NULL`, `default<O*>` uses
+/// that profile.
+///
 /// NOTE: This function is not thread-safe, because it may write
 ///       into global variables by modifying CLI-defined options.
 ///       Currently these arguments affect the global environment:
@@ -34,7 +38,8 @@ LLVMErrorRef LLVMKotlinRunPasses(LLVMModuleRef M, const char *Passes,
                                  LLVMTargetMachineRef TM, int InlinerThreshold,
                                  LLVMKotlinPassesProfileRef *Profile,
                                  const char *SaveIRAfterPasses,
-                                 const char *SaveIRDirectory);
+                                 const char *SaveIRDirectory,
+                                 int PGOInstrument, const char *PGOProfile);
 
 LLVM_C_EXTERN_C_END
 
