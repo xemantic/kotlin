@@ -279,3 +279,33 @@ pad:
   call void @throw(ptr %e)
   unreachable
 }
+
+; The same after the runtime's function that switches the state got inlined.
+; CHECK-LABEL: define void @callsCInlined(
+define void @callsCInlined(i1 %c, ptr %state) personality ptr @__gxx_personality_v0 {
+  ; CHECK: call void @EnterFrame
+  ; CHECK: atomicrmw xchg ptr %state, i32 1
+  ; CHECK-NOT: EnterFrame
+  ; CHECK: ret void
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  br i1 %c, label %do, label %exit
+do:
+  %old = atomicrmw xchg ptr %state, i32 1 acq_rel
+  invoke void @gc() to label %ok unwind label %pad
+ok:
+  %old2 = atomicrmw xchg ptr %state, i32 0 acq_rel
+  br label %exit
+exit:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+pad:
+  %lp = landingpad { ptr, i32 } catch ptr null
+  %old3 = atomicrmw xchg ptr %state, i32 0 acq_rel
+  call void @SetCurrentFrame(ptr %slots)
+  %e = call ptr @allocate(ptr %s2)
+  call void @throw(ptr %e)
+  unreachable
+}

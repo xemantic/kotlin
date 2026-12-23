@@ -64,7 +64,9 @@ static bool isFrameFunctionCall(Instruction &I) {
 }
 
 /// May the state of the thread change here? The runtime's own functions, which
-/// may have been inlined, switch it with an atomic write.
+/// may have been inlined, switch it with `std::atomic<ThreadState>::exchange`,
+/// where `ThreadState` is an `int`. References are written atomically as well,
+/// but they are wider.
 static bool maySwitchState(const Instruction &I) {
   if (auto *Call = dyn_cast<CallBase>(&I)) {
     auto *Callee = Call->getCalledFunction();
@@ -72,8 +74,12 @@ static bool maySwitchState(const Instruction &I) {
                       Callee->getName() == ToRunnableName);
   }
   if (auto *Store = dyn_cast<StoreInst>(&I))
-    return Store->isAtomic();
-  return isa<AtomicRMWInst>(I) || isa<AtomicCmpXchgInst>(I);
+    return Store->isAtomic() &&
+           Store->getValueOperand()->getType()->isIntegerTy(32);
+  if (auto *RMW = dyn_cast<AtomicRMWInst>(&I))
+    return RMW->getOperation() == AtomicRMWInst::Xchg &&
+           RMW->getType()->isIntegerTy(32);
+  return false;
 }
 
 namespace {
