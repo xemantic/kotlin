@@ -97,6 +97,7 @@ sealed class LlvmFunctionAttribute(private val llvmAttributeName: String) : Llvm
     object NoUnwind : LlvmFunctionAttribute("nounwind")
     object NoReturn : LlvmFunctionAttribute("noreturn")
     object NoInline : LlvmFunctionAttribute("noinline")
+    object Cold : LlvmFunctionAttribute("cold")
     object AlwaysInline : LlvmFunctionAttribute("alwaysinline")
     object SanitizeThread : LlvmFunctionAttribute("sanitize_thread")
     object Ssp : LlvmFunctionAttribute("ssp")
