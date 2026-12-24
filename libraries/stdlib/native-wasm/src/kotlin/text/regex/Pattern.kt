@@ -72,6 +72,7 @@ internal class Pattern(val pattern: String, flags: Int = 0) {
         if (needsBackRefReplacement) {
             val _ = startNode.processSecondPass()
         }
+        startNode.prepareFind()
     }
 
     override fun toString(): String = pattern

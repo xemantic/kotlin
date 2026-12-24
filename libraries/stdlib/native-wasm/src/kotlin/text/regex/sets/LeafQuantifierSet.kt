@@ -88,6 +88,9 @@ open internal class LeafQuantifierSet(var quantifier: Quantifier,
         return -1
     }
 
+    override fun canStartWith(char: Char): Boolean =
+        leaf.canStartWith(char) || min == 0 && next.canStartWith(char)
+
     override val name: String
         get() = quantifier.toString()
 

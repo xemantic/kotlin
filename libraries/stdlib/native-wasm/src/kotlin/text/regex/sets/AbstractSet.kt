@@ -100,13 +100,43 @@ internal abstract class AbstractSet(val type: Int = 0) {
      * @return last searched index.
      */
     open fun find(startIndex: Int, testString: CharSequence, matchResult: MatchResultImpl): Int {
-        for (index in startIndex..testString.length) {
-            if (matches(index, testString, matchResult) >= 0) {
+        val length = testString.length
+        for (index in startIndex until length) {
+            if (mayStartHere(testString[index]) && matches(index, testString, matchResult) >= 0) {
                 return index
             }
         }
-        return -1
+        return if (startIndex <= length && matches(length, testString, matchResult) >= 0) length else -1
     }
+
+    // ASCII chars a match may start with, a bit for each. [find] skips the others without trying to match.
+    private var firstCharsLow = -1L
+    private var firstCharsHigh = -1L
+
+    private fun mayStartHere(char: Char): Boolean {
+        val code = char.code
+        if (code >= 128) return true
+        return ((if (code < 64) firstCharsLow else firstCharsHigh) ushr (code and 63)) and 1L != 0L
+    }
+
+    /**
+     * Prepares this node for being the one a search starts with. Called once, when the pattern is completely compiled.
+     */
+    open fun prepareFind() {
+        var low = 0L
+        var high = 0L
+        for (code in 0 until 64) {
+            if (canStartWith(code.toChar())) low = low or (1L shl code)
+            if (canStartWith((code + 64).toChar())) high = high or (1L shl code)
+        }
+        firstCharsLow = low
+        firstCharsHigh = high
+    }
+
+    /**
+     * Returns `false` only if [matches] fails at every position with the given ASCII [char], whatever surrounds it.
+     */
+    open fun canStartWith(char: Char): Boolean = true
 
     /**
      * @param leftLimit - an index, to finish search back (left limit).
