@@ -126,8 +126,8 @@ public actual constructor(initialCapacity: Int) : MutableList<E>, RandomAccess, 
         return -1
     }
 
-    actual override fun iterator(): MutableIterator<E> = listIterator(0)
-    actual override fun listIterator(): MutableListIterator<E> = listIterator(0)
+    actual override fun iterator(): MutableIterator<E> = Itr(this, 0)
+    actual override fun listIterator(): MutableListIterator<E> = Itr(this, 0)
 
     actual override fun listIterator(index: Int): MutableListIterator<E> {
         AbstractList.checkPositionIndex(index, length)
@@ -137,7 +137,14 @@ public actual constructor(initialCapacity: Int) : MutableList<E>, RandomAccess, 
     @IgnorableReturnValue
     actual override fun add(element: E): Boolean {
         checkIsMutable()
-        addAtInternal(length, element)
+        val index = length
+        if (index < backing.size) {
+            registerModification()
+            backing[index] = element
+            length = index + 1
+        } else {
+            addAtInternal(index, element)
+        }
         return true
     }
 
@@ -275,15 +282,19 @@ public actual constructor(initialCapacity: Int) : MutableList<E>, RandomAccess, 
     }
 
     private fun ensureExtraCapacity(n: Int) {
-        ensureCapacityInternal(length + n)
+        // This way there is no overflow, and only one condition to check. The sum may overflow later.
+        if (n > backing.size - length) growCapacity(length + n)
     }
 
     private fun ensureCapacityInternal(minCapacity: Int) {
+        if (minCapacity < 0 || minCapacity > backing.size) growCapacity(minCapacity)
+    }
+
+    @kotlin.internal.SlowPath
+    private fun growCapacity(minCapacity: Int) {
         if (minCapacity < 0) throw OutOfMemoryError()    // overflow
-        if (minCapacity > backing.size) {
-            val newSize = AbstractList.newCapacity(backing.size, minCapacity)
-            backing = backing.copyOfUninitializedElements(newSize)
-        }
+        val newSize = AbstractList.newCapacity(backing.size, minCapacity)
+        backing = backing.copyOfUninitializedElements(newSize)
     }
 
     private fun contentEquals(other: List<*>): Boolean {

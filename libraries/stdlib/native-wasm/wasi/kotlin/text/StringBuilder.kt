@@ -758,15 +758,19 @@ private constructor (private var array: CharArray) : CharSequence, Appendable {
     // ---------------------------- private ----------------------------
 
     private fun ensureExtraCapacity(n: Int) {
-        ensureCapacityInternal(_length + n)
+        // This way there is no overflow, and only one condition to check. The sum may overflow later.
+        if (n > array.size - _length) growCapacity(_length + n)
     }
 
     private fun ensureCapacityInternal(minCapacity: Int) {
+        if (minCapacity < 0 || minCapacity > array.size) growCapacity(minCapacity)
+    }
+
+    @kotlin.internal.SlowPath
+    private fun growCapacity(minCapacity: Int) {
         if (minCapacity < 0) throw OutOfMemoryError()    // overflow
-        if (minCapacity > array.size) {
-            val newSize = AbstractList.newCapacity(array.size, minCapacity)
-            array = array.copyOf(newSize)
-        }
+        val newSize = AbstractList.newCapacity(array.size, minCapacity)
+        array = array.copyOf(newSize)
     }
 
     private fun checkReplaceRange(startIndex: Int, endIndex: Int, length: Int) {

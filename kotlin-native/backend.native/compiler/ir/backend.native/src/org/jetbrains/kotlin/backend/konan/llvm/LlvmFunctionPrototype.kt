@@ -9,6 +9,7 @@ import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import llvm.*
+import org.jetbrains.kotlin.backend.konan.KonanFqNames
 import org.jetbrains.kotlin.backend.konan.NativeBackendContext
 import org.jetbrains.kotlin.backend.konan.RuntimeNames
 import org.jetbrains.kotlin.backend.konan.binaryTypeIsReference
@@ -233,7 +234,11 @@ private fun inferFunctionAttributes(contextUtils: ContextUtils, irFunction: IrSi
                 require(!irFunction.isSuspend) { "Suspend functions should be lowered out at this point"}
                 add(LlvmFunctionAttribute.NoReturn)
             }
-            if (mustNotInline(contextUtils.context, irFunction)) {
+            val isSlowPath = irFunction.hasAnnotation(KonanFqNames.slowPath)
+            if (isSlowPath || mustNotInline(contextUtils.context, irFunction)) {
                 add(LlvmFunctionAttribute.NoInline)
+            }
+            if (isSlowPath) {
+                add(LlvmFunctionAttribute.Cold)
             }
         }

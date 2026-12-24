@@ -113,15 +113,20 @@ public abstract class AbstractList<out E> protected constructor() : AbstractColl
     }
 
     internal companion object {
+        // Kept apart from the checks, so that they are small enough for inlining.
+        private fun throwIndexOutOfBounds(index: Int, size: Int): Nothing {
+            throw IndexOutOfBoundsException("index: $index, size: $size")
+        }
+
         internal fun checkElementIndex(index: Int, size: Int) {
             if (index < 0 || index >= size) {
-                throw IndexOutOfBoundsException("index: $index, size: $size")
+                throwIndexOutOfBounds(index, size)
             }
         }
 
         internal fun checkPositionIndex(index: Int, size: Int) {
             if (index < 0 || index > size) {
-                throw IndexOutOfBoundsException("index: $index, size: $size")
+                throwIndexOutOfBounds(index, size)
             }
         }
 

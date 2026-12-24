@@ -45,5 +45,6 @@ object KonanFqNames {
     val refinesInSwift = FqName("kotlin.native.RefinesInSwift")
     val shouldRefineInSwift = FqName("kotlin.native.ShouldRefineInSwift")
     val noInline = FqName("kotlin.native.NoInline")
+    val slowPath = FqName("kotlin.internal.SlowPath")
     val transparentForDebugger = FqName("kotlin.native.internal.TransparentForDebugger")
 }
