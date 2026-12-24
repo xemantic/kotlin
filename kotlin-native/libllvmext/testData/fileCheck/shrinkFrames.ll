@@ -309,3 +309,82 @@ pad:
   call void @throw(ptr %e)
   unreachable
 }
+
+; The buffer has to be a root only if it grows. Checking its size needs no frame.
+; CHECK-LABEL: define void @growsRarely(
+define void @growsRarely(ptr %builder, i32 %n) {
+entry:
+  ; CHECK: alloca ptr, i32 3
+  ; CHECK-NOT: EnterFrame
+  ; CHECK-NOT: store ptr
+  ; CHECK: br i1 %fits
+  %slots = alloca ptr, i32 4
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 32, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 4)
+  %buffer = load ptr, ptr %builder
+  store ptr %buffer, ptr %s2
+  %size = load i32, ptr %buffer
+  %fits = icmp sle i32 %n, %size
+  br i1 %fits, label %done, label %grow
+grow:
+  ; CHECK: grow:
+  ; CHECK: call void @EnterFrame(
+  ; CHECK: store ptr %buffer
+  ; CHECK: call ptr @allocate
+  ; CHECK: call void @LeaveFrame(
+  %new = call ptr @allocate(ptr %buffer)
+  store ptr %new, ptr %builder
+  br label %done
+done:
+  ; CHECK: done:
+  ; CHECK-NOT: LeaveFrame
+  ; CHECK: ret void
+  call void @LeaveFrame(ptr %slots, i32 0, i32 4)
+  ret void
+}
+
+; Of two stores to a slot, the last one stays the last.
+; CHECK-LABEL: define void @storesInOrder(
+define void @storesInOrder(ptr %a, ptr %b, i1 %c) {
+entry:
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  store ptr %a, ptr %s2
+  store ptr %b, ptr %s2
+  br i1 %c, label %slow, label %done
+slow:
+  ; CHECK: slow:
+  ; CHECK: store ptr %b
+  ; CHECK-NOT: store ptr %a
+  ; CHECK: call void @gc()
+  call void @gc()
+  br label %done
+done:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+}
+
+; A thread that runs C code needs its roots in place before: no store may move over the switch.
+; CHECK-LABEL: define void @storeBeforeNative(
+define void @storeBeforeNative(ptr %buffer, ptr %state, i1 %c) {
+entry:
+  ; CHECK: store ptr %buffer
+  ; CHECK: atomicrmw xchg
+  ; CHECK: br i1 %c
+  %slots = alloca ptr, i32 3
+  %s2 = getelementptr i8, ptr %slots, i64 16
+  call void @llvm.memset.p0.i64(ptr %slots, i8 0, i64 24, i1 false)
+  call void @EnterFrame(ptr %slots, i32 0, i32 3)
+  store ptr %buffer, ptr %s2
+  %old = atomicrmw xchg ptr %state, i32 1 seq_cst
+  br i1 %c, label %slow, label %done
+slow:
+  call void @gc()
+  br label %done
+done:
+  call void @LeaveFrame(ptr %slots, i32 0, i32 3)
+  ret void
+}

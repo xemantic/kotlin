@@ -412,6 +412,8 @@ class RemoveRedundantSafepointsPipeline(config: LlvmPipelineConfig, performanceM
     override val passes = buildList {
         if (config.removeAcyclicSafepoints) add("kotlin-remove-acyclic-sp")
         if (config.shrinkFrames) {
+            // Prologues of inlined functions left safepoints, where references would have to be in the frame.
+            add("function(kotlin-remove-sp)")
             add("function(kotlin-shrink-frames)")
             add("kotlin-inline-frames")
         }

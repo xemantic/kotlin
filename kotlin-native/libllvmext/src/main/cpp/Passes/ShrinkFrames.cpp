@@ -36,6 +36,7 @@ STATISTIC(NumCompacted, "Number of frames that became smaller");
 STATISTIC(NumSlots, "Number of slots seen");
 STATISTIC(NumSlotsRemoved, "Number of slots removed");
 STATISTIC(NumStoresRemoved, "Number of stores without GC after them removed");
+STATISTIC(NumStoresSunk, "Number of stores moved to the paths with GC");
 STATISTIC(NumUnknown, "Number of frames not understood");
 STATISTIC(NumMixedLeave, "Number of frames kept: leaving them is shared");
 
@@ -137,6 +138,10 @@ private:
   bool isZeroInit(Instruction *I) const;
   void dropConstants(Frame &Fr);
   void dropUnneededStores(Frame &Fr);
+  void sinkStores(Frame &Fr);
+  std::optional<bool> rootsNeededWithin(const Frame &Fr, BasicBlock::iterator I,
+                                        BasicBlock::iterator E);
+  SmallPtrSet<BasicBlock *, 32> findBlocksNeedingRoots(const Frame &Fr);
   void splitNoReturnPaths();
   bool sink(Frame &Fr);
   void compact(Frame &Fr);
@@ -153,6 +158,12 @@ private:
   LoopInfo &LI;
   uint64_t OverlaySlots = 0;
   SmallVector<Frame, 0> Frames;
+  static uint64_t slotOf(const Frame &Fr, const Instruction *User) {
+    for (auto &Use : Fr.Uses)
+      if (Use.User == User)
+        return Use.First;
+    return ~uint64_t(0);
+  }
   /// Blocks at whose start the thread may be in the native state.
   SmallPtrSet<BasicBlock *, 16> MaybeNative;
 };
@@ -635,6 +646,43 @@ static bool needsRoots(const Instruction &I) {
   return true;
 }
 
+/// Within a block: true if GC may run first, false if the frame is left first.
+std::optional<bool> FrameShrinker::rootsNeededWithin(const Frame &Fr,
+                                                     BasicBlock::iterator I,
+                                                     BasicBlock::iterator E) {
+  for (; I != E; ++I) {
+    if (needsRoots(*I))
+      return true;
+    if (auto *Call = dyn_cast<CallBase>(&*I))
+      if (is_contained(Fr.Leaves, Call))
+        return false;
+  }
+  return std::nullopt;
+}
+
+/// Blocks from whose start some path gets to GC before the frame is left.
+SmallPtrSet<BasicBlock *, 32>
+FrameShrinker::findBlocksNeedingRoots(const Frame &Fr) {
+  SmallPtrSet<BasicBlock *, 32> Needed, Through;
+  SmallVector<BasicBlock *> Worklist;
+  for (auto &BB : F) {
+    auto Result = rootsNeededWithin(Fr, BB.begin(), BB.end());
+    if (!Result)
+      Through.insert(&BB);
+    else if (*Result)
+      Worklist.push_back(&BB);
+  }
+  while (!Worklist.empty()) {
+    auto *BB = Worklist.pop_back_val();
+    if (!Needed.insert(BB).second)
+      continue;
+    for (auto *Pred : predecessors(BB))
+      if (Through.contains(Pred))
+        Worklist.push_back(Pred);
+  }
+  return Needed;
+}
+
 /// A reference in a slot matters only to GC, and GC runs only inside of calls.
 /// So a store isn't needed if the frame is always left before the next one.
 /// An older value may stay in the slot instead. It's still a valid root.
@@ -650,41 +698,13 @@ void FrameShrinker::dropUnneededStores(Frame &Fr) {
       OnlyStored.reset(Use.First, Use.First + Use.Count);
   }
 
-  // From `I` on: true if roots are needed, false if the frame is left first.
-  auto Scan = [&](BasicBlock::iterator I,
-                  BasicBlock::iterator E) -> std::optional<bool> {
-    for (; I != E; ++I) {
-      if (needsRoots(*I))
-        return true;
-      if (auto *Call = dyn_cast<CallBase>(&*I))
-        if (is_contained(Fr.Leaves, Call))
-          return false;
-    }
-    return std::nullopt;
-  };
-  // Blocks at whose start the roots may still be needed.
-  SmallPtrSet<BasicBlock *, 32> Needed, Through;
-  SmallVector<BasicBlock *> Worklist;
-  for (auto &BB : F) {
-    auto Result = Scan(BB.begin(), BB.end());
-    if (!Result)
-      Through.insert(&BB);
-    else if (*Result)
-      Worklist.push_back(&BB);
-  }
-  while (!Worklist.empty()) {
-    auto *BB = Worklist.pop_back_val();
-    if (!Needed.insert(BB).second)
-      continue;
-    for (auto *Pred : predecessors(BB))
-      if (Through.contains(Pred))
-        Worklist.push_back(Pred);
-  }
+  auto Needed = findBlocksNeedingRoots(Fr);
   erase_if(Fr.Uses, [&](const SlotUse &Use) {
     if (!OnlyStored.test(Use.First))
       return false;
     auto *BB = Use.User->getParent();
-    auto Result = Scan(std::next(Use.User->getIterator()), BB->end());
+    auto Result =
+        rootsNeededWithin(Fr, std::next(Use.User->getIterator()), BB->end());
     if (Result ? *Result
                : any_of(successors(BB),
                         [&](BasicBlock *Next) { return Needed.contains(Next); }))
@@ -693,6 +713,71 @@ void FrameShrinker::dropUnneededStores(Frame &Fr) {
     ++NumStoresRemoved;
     return true;
   });
+}
+
+/// A store that only some of the following paths need moves to them. Otherwise it
+/// would keep the frame on the other paths as well: a check for the capacity of
+/// a buffer, for example, needs the buffer to be a root only if it has to grow.
+void FrameShrinker::sinkStores(Frame &Fr) {
+  if (!Fr.CanCompact || !Fr.SetCurrents.empty())
+    return;
+  BitVector OnlyStored(Fr.Size, true);
+  for (auto &Use : Fr.Uses) {
+    if (Use.First + Use.Count > Fr.Size)
+      return;
+    if (Use.Count != 1 || Use.First < OverlaySlots ||
+        !isa<StoreInst>(Use.User))
+      OnlyStored.reset(Use.First, Use.First + Use.Count);
+  }
+  // Can nothing between the instruction and the end of its block see the slot?
+  auto ReachesEnd = [&](StoreInst *Store) {
+    for (auto *I = Store->getNextNode(); I; I = I->getNextNode()) {
+      // In the native state GC may look at the frame without any call here.
+      if (needsRoots(*I) || isFrameFunctionCall(*I) || maySwitchState(*I))
+        return false;
+      if (isa<StoreInst>(I) && slotOf(Fr, I) == slotOf(Fr, Store))
+        return false;
+    }
+    return true;
+  };
+  auto Needed = findBlocksNeedingRoots(Fr);
+  // Later stores first, so that the order of stores to a slot stays the same.
+  SmallVector<StoreInst *> Worklist;
+  for (auto &BB : F)
+    for (auto &I : BB)
+      if (auto *Store = dyn_cast<StoreInst>(&I))
+        if (any_of(Fr.Uses, [&](const SlotUse &Use) {
+              return Use.User == Store && OnlyStored.test(Use.First);
+            }))
+          Worklist.push_back(Store);
+  while (!Worklist.empty()) {
+    auto *Store = Worklist.pop_back_val();
+    auto *BB = Store->getParent();
+    auto *Branch = dyn_cast<BranchInst>(BB->getTerminator());
+    if (!Branch || !Branch->isConditional() || !DT.isReachableFromEntry(BB) ||
+        !ReachesEnd(Store))
+      continue;
+    auto *First = Branch->getSuccessor(0), *Second = Branch->getSuccessor(1);
+    if (First == Second || Needed.contains(First) == Needed.contains(Second))
+      continue;
+    auto *Target = Needed.contains(First) ? First : Second;
+    // Not into a loop, where it would be repeated.
+    if (LI.getLoopFor(Target) != LI.getLoopFor(BB) || Target->isEHPad() ||
+        MaybeNative.contains(Target))
+      continue;
+    // The address has to be available there as well: it's computed in the
+    // block of the store, or before.
+    if (!Target->getSinglePredecessor()) {
+      auto *Middle = SplitEdge(BB, Target, &DT, &LI);
+      if (!Middle)
+        continue;
+      Needed.insert(Middle);
+      Target = Middle;
+    }
+    Store->moveBefore(Target->getFirstInsertionPt());
+    ++NumStoresSunk;
+    Worklist.push_back(Store);
+  }
 }
 
 /// Paths that never return from the function, because they throw, get a frame of
@@ -944,6 +1029,7 @@ bool FrameShrinker::run() {
   for (auto &Fr : Frames) {
     dropConstants(Fr);
     dropUnneededStores(Fr);
+    sinkStores(Fr);
   }
   splitNoReturnPaths();
   for (auto &Fr : Frames) {
@@ -997,7 +1083,7 @@ PreservedAnalyses InlineFramesPass::run(Module &M, ModuleAnalysisManager &AM) {
          << NumRemoved.getValue() << ", moved down " << NumSunk.getValue()
          << ", made smaller " << NumCompacted.getValue() << ", slots "
          << NumSlots.getValue() << ", removed " << NumSlotsRemoved.getValue()
-         << ", for throwing " << NumNoReturn.getValue() << ", stores removed " << NumStoresRemoved.getValue() << ", unknown " << NumUnknown.getValue() << ", shared leave "
+         << ", for throwing " << NumNoReturn.getValue() << ", stores removed " << NumStoresRemoved.getValue() << ", moved " << NumStoresSunk.getValue() << ", unknown " << NumUnknown.getValue() << ", shared leave "
          << NumMixedLeave.getValue() << "\n";
 #endif
   removeFromUsedLists(M, [](Constant *C) {
