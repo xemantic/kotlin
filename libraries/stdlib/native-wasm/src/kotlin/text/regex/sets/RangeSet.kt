@@ -29,14 +29,15 @@ open internal class RangeSet(charClass: AbstractCharClass, val ignoreCase: Boole
 
     val chars: AbstractCharClass = charClass.instance
 
-    override fun accepts(startIndex: Int, testString: CharSequence): Int {
+    override fun accepts(startIndex: Int, testString: CharSequence): Int =
+        if (canStartWith(testString[startIndex])) 1 else -1
+
+    override fun canStartWith(char: Char): Boolean =
         if (ignoreCase) {
-            val char = testString[startIndex]
-            return if (chars.contains(char.uppercaseChar()) || chars.contains(char.lowercaseChar())) 1 else -1
+            chars.contains(char.uppercaseChar()) || chars.contains(char.lowercaseChar())
         } else {
-            return if (chars.contains(testString[startIndex])) 1 else -1
+            chars.contains(char)
         }
-    }
 
     override val name: String
         get() = "range:" + (if (chars.alt) "^ " else " ") + chars.toString()

@@ -55,6 +55,9 @@ open internal class SequenceSet(substring: CharSequence, val ignoreCase: Boolean
         }
     }
 
+    override fun canStartWith(char: Char): Boolean =
+        patternString.isEmpty() || patternString[0].equals(char, ignoreCase)
+
     override fun find(startIndex: Int, testString: CharSequence, matchResult: MatchResultImpl): Int {
         var index = startIndex
         while (index < testString.length) {

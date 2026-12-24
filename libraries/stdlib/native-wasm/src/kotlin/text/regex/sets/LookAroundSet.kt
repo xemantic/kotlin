@@ -18,5 +18,8 @@ internal abstract class LookAroundSet(children: List<AbstractSet>, fSet: FSet) :
         return tryToMatch(startIndex, testString, matchResult).also { if (it < 0) { val _ = matchResult.rollbackState() } }
     }
 
+    // The children don't have to match for the whole set to match, or they match before this position.
+    override fun canStartWith(char: Char): Boolean = true
+
     override fun hasConsumed(matchResult: MatchResultImpl): Boolean = true
 }
