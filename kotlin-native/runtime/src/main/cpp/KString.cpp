@@ -126,9 +126,13 @@ OBJ_GETTER(createString, uint32_t lengthUnits, F&& initializer) {
 OBJ_GETTER(createStringFromUTF8, const char* utf8, uint32_t lengthBytes, bool ensureValid) {
     if (utf8 == nullptr) RETURN_OBJ(nullptr);
     if (lengthBytes == 0) RETURN_RESULT_OF0(TheEmptyString);
-    if (kotlin::compiler::latin1Strings() && utf8StringIsASCII(utf8, lengthBytes)) {
-        RETURN_RESULT_OF(createString<StringEncoding::kLatin1>, lengthBytes,
-            [=](uint8_t* out) { std::copy_n(utf8, lengthBytes, out); })
+    if (utf8StringIsASCII(utf8, lengthBytes)) {
+        if (kotlin::compiler::latin1Strings()) {
+            RETURN_RESULT_OF(createString<StringEncoding::kLatin1>, lengthBytes,
+                [=](uint8_t* out) { std::copy_n(utf8, lengthBytes, out); })
+        }
+        RETURN_RESULT_OF(createString<StringEncoding::kUTF16>, lengthBytes,
+            [=](KChar* out) { std::copy_n(utf8, lengthBytes, out); })
     }
     size_t lengthChars;
     try {
