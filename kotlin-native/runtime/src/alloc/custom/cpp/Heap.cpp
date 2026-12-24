@@ -54,6 +54,7 @@ FinalizerQueue Heap::Sweep(gc::GCHandle gcHandle) noexcept {
     while (concurrentSweepersCount_.load(std::memory_order_acquire) > 0) {
         std::this_thread::yield();
     }
+    ReleaseUnusedMemory();
     CustomAllocDebug("Heap::Sweep done");
     return finalizerQueue;
 }
