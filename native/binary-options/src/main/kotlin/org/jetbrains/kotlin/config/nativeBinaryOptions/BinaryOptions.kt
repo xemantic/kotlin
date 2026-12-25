@@ -117,6 +117,9 @@ object BinaryOptions : BinaryOptionRegistry() {
     /** Remove the prologue safepoints that are not on a cycle of the call graph. Only for optimized binaries. */
     val removeAcyclicSafepoints by booleanOption()
 
+    /** Check for GC once per 256 iterations in the innermost loops that call nothing. Only for optimized binaries. */
+    val stripMineSafepoints by booleanOption()
+
     /** Make a binary that writes a profile of its run (`LLVM_PROFILE_FILE`). It has to be linked with `libclang_rt.profile.a`. */
     val pgoInstrument by booleanOption()
 

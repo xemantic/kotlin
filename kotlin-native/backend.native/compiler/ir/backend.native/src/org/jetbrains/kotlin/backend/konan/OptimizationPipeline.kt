@@ -56,6 +56,7 @@ data class LlvmPipelineConfig(
         val shouldInlineSafepoints: Boolean = false,
         val shrinkFrames: Boolean = false,
         val removeAcyclicSafepoints: Boolean = false,
+        val stripMineSafepoints: Boolean = false,
         val pgoInstrument: Boolean = false,
         val pgoProfile: String? = null,
 ) {
@@ -221,9 +222,10 @@ internal fun createLTOFinalPipelineConfig(
             sspMode = config.stackProtectorMode,
             runLLVMPassesInCompiler = config.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
-            // Both need the whole program.
+            // These need the whole program.
             shrinkFrames = config.shrinkFrames && closedWorld && context.shouldOptimize() && !config.runLLVMPassesInCompiler,
             removeAcyclicSafepoints = config.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !config.runLLVMPassesInCompiler,
+            stripMineSafepoints = config.stripMineSafepoints && closedWorld && context.shouldOptimize() && !config.runLLVMPassesInCompiler,
             pgoInstrument = config.pgoInstrument,
             pgoProfile = config.pgoProfile,
     )
@@ -344,7 +346,13 @@ class ModuleOptimizationPipeline(private val config: LlvmPipelineConfig, perform
     override val pipelineName = "llvm-default"
     override val passes = buildList {
         if (config.shrinkFrames) add("kotlin-keep-frames")
+        if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
         add(config.modulePasses ?: "default<$optimizationFlag>")
+        if (config.stripMineSafepoints) {
+            // Now it is known what loops really call, and LTO optimizes the loops once more.
+            add("function(kotlin-strip-mine-sp)")
+            add("kotlin-inline-loop-sp")
+        }
     }
     override val pgoInstrument get() = config.pgoInstrument
     override val pgoProfile get() = config.pgoProfile
