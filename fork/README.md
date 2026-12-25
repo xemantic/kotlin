@@ -18,6 +18,11 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 | `perf/stdlib-plain-decimals` | Fast path for plain decimals in `toDouble()` (KT-89738) | |
 
 `master` is an unchanged copy of upstream.
+`perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, on top of that release. Kotlin's own native test suites passed there
+in optimized mode. Of `perf/integration` the build, the tests of the LLVM passes and of the allocator, and LangArena, with and without GC stress, were run.
+[Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
+
+A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-native:dist :kotlin-native:linux_x64PlatformLibs`
 
 ## Rules
 
