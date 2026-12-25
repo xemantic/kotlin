@@ -119,6 +119,9 @@ object BinaryOptions : BinaryOptionRegistry() {
     // Note: the optimized stdlib cache still could benefit from it.
     val preCodegenInlineThreshold by uintOption(CachePolicy.NOT_PROPAGATED)
 
+    /** Remove the prologue safepoints that are not on a cycle of the call graph. Only for optimized binaries. */
+    val removeAcyclicSafepoints by booleanOption(CachePolicy.NOT_PROPAGATED)
+
     val enableDebugTransparentStepping by booleanOption(CachePolicy.AFFECTS_CODEGEN)
 
     // Affects the debug info in the caches, but the path is specific to the build, so making it a part of the cache flavor

@@ -32,6 +32,7 @@ data class LlvmPassesPipelineConfig(
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
+        val removeAcyclicSafepoints: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -144,6 +145,8 @@ internal fun createLTOFinalPipelineConfigFrom(
             sspMode = stageCompilationConfig.stackProtectorMode,
             runLLVMPassesInCompiler = stageCompilationConfig.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
+            // Needs the whole program.
+            removeAcyclicSafepoints = stageCompilationConfig.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -318,6 +321,7 @@ class RemoveRedundantSafepointsPipeline(
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-remove-sp"
     override val passes = buildList {
+        if (config.removeAcyclicSafepoints) add("kotlin-remove-acyclic-sp")
         val arg = if (config.shouldInlineSafepoints) "<inline>" else ""
         add("function(kotlin-remove-sp$arg)")
     }

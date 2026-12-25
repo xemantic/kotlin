@@ -8,6 +8,7 @@
 #include "Passes/HideSymbols.h"
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
+#include "Passes/RemoveAcyclicSafepoints.h"
 #include "Passes/RemoveRedundantSafepoints.h"
 
 #include "llvm/Passes/PassBuilder.h"
@@ -73,6 +74,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                    ArrayRef<PassBuilder::PipelineElement>) {
                   if (parsePass(Name, "kotlin-hide-symbols")) {
                     PM.addPass(HideSymbolsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-acyclic-sp")) {
+                    PM.addPass(RemoveAcyclicSafepointsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
