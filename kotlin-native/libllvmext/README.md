@@ -43,6 +43,10 @@ Custom LLVM passes live in the [Passes](src/main/cpp/Passes) directory:
 - `RemoveRedundantSafepointsPass` (`kotlin-remove-sp`): function pass, that removes unnecessary prologue
   safepoints from functions; useful, when run after LLVM inlining; can be configured as
   `kotlin-remove-sp<inline>` to additionally inline the remaining safepoints.
+- `ShrinkFramesPass` (`kotlin-shrink-frames`): function pass, that removes shadow stack frames and slots GC can't
+  see, and enters the others only on the paths that need them. Needs `KeepFramesPass` (`kotlin-keep-frames`) before
+  the optimizations, so that entering and leaving a frame are not inlined by then, and `InlineFramesPass`
+  (`kotlin-inline-frames`) after it.
 - External calls checker instrumentation ([docs](../runtime/src/externalCallsChecker))
   - `ModuleCallsCheckerPass` (`kotlin-calls-checker-module`): module pass; creates module contructor; should be run after DCE
   - `CallsCheckerPass` (`kotlin-calls-checker`): function pass; performs the instrumentation

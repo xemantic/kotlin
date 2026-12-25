@@ -32,6 +32,7 @@ data class LlvmPassesPipelineConfig(
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
+        val shrinkFrames: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -144,6 +145,8 @@ internal fun createLTOFinalPipelineConfigFrom(
             sspMode = stageCompilationConfig.stackProtectorMode,
             runLLVMPassesInCompiler = stageCompilationConfig.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
+            // Needs the whole program.
+            shrinkFrames = stageCompilationConfig.shrinkFrames && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -241,7 +244,10 @@ class ModuleOptimizationPipeline(
         logger: LoggingContext? = null
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-default"
-    override val passes = listOf(config.modulePasses ?: "default<$optimizationFlag>")
+    override val passes = buildList {
+        if (config.shrinkFrames) add("kotlin-keep-frames")
+        add(config.modulePasses ?: "default<$optimizationFlag>")
+    }
 }
 
 class LTOOptimizationPipeline(
@@ -318,8 +324,16 @@ class RemoveRedundantSafepointsPipeline(
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-remove-sp"
     override val passes = buildList {
+        if (config.shrinkFrames) {
+            // Prologues of inlined functions left safepoints, where references would have to be in the frame.
+            add("function(kotlin-remove-sp)")
+            add("function(kotlin-shrink-frames)")
+            add("kotlin-inline-frames")
+        }
         val arg = if (config.shouldInlineSafepoints) "<inline>" else ""
         add("function(kotlin-remove-sp$arg)")
+        // What has been inlined is not optimized yet.
+        if (config.shrinkFrames) add("function(simplifycfg,early-cse<memssa>,instcombine<no-verify-fixpoint>,simplifycfg)")
     }
 }
 
