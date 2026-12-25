@@ -233,12 +233,16 @@ internal class StaticInitializersLowering(generationState: NativeGenerationState
              * The latter is the case if it's either a final field initialized by constant or
              * a field of a primitive type.
              *
-             * Potentially, we could use this optimization for final thread-local fields initialized
+             * A thread-local field of a primitive type is an LLVM `thread_local` variable, which starts with the constant
+             * in every thread. This matters more than it seems: with a thread-local initializer in a file, each access to
+             * any static field of the file has to check if it has run in the current thread.
+             *
+             * Potentially, we could use this optimization for final thread-local fields of reference types initialized
              * by constants, but it's not supported in code generation, and it's not clear why you would
              * have such a field.
              */
-            if (initializer?.isConst() == true && !isThreadLocal) {
-                if (!irField.type.binaryTypeIsReference() || irField.isFinal) {
+            if (initializer?.isConst() == true) {
+                if (!irField.type.binaryTypeIsReference() || (irField.isFinal && !isThreadLocal)) {
                     continue
                 }
             }
