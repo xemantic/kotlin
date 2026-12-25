@@ -40,6 +40,9 @@ open internal class CharSet(char: Char, val ignoreCase: Boolean = false) : LeafS
         }
     }
 
+    override fun canStartWith(char: Char): Boolean =
+        this.char == if (ignoreCase) char.lowercaseChar() else char
+
     override fun find(startIndex: Int, testString: CharSequence, matchResult: MatchResultImpl): Int {
         var index = startIndex
         while (index < testString.length) {

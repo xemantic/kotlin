@@ -60,6 +60,10 @@ open internal class SingleSet(var kid: AbstractSet, fSet: FSet) : JointSet(listO
 
     override fun first(set: AbstractSet): Boolean = kid.first(set)
 
+    override fun canStartWith(char: Char): Boolean = kid.canStartWith(char)
+
+    override fun prepareFind() = kid.prepareFind()
+
     // Second pass processing ==========================================================================================
 
     override fun processBackRefReplacement(): JointSet? {

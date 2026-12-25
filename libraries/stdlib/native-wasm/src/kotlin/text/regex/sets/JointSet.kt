@@ -71,6 +71,8 @@ open internal class JointSet(children: List<AbstractSet>, fSet: FSet) : Abstract
 
     override fun first(set: AbstractSet): Boolean = children.any { it.first(set) }
 
+    override fun canStartWith(char: Char): Boolean = children.any { it.canStartWith(char) }
+
     override fun hasConsumed(matchResult: MatchResultImpl): Boolean {
         return !(matchResult.getEnd(groupIndex) >= 0 && matchResult.getStart(groupIndex) == matchResult.getEnd(groupIndex))
     }
