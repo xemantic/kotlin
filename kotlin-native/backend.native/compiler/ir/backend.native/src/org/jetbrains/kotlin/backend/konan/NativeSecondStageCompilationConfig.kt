@@ -439,6 +439,10 @@ class NativeSecondStageCompilationConfig(override val configuration: CompilerCon
         configuration.llvmLtoPasses
     }
 
+    val pgoInstrument: Boolean get() = configuration.get(BinaryOptions.pgoInstrument) ?: false
+
+    val pgoProfile: String? get() = configuration.get(BinaryOptions.pgoProfile)
+
     val preCodegenInlineThreshold: UInt by lazy {
         configuration.get(BinaryOptions.preCodegenInlineThreshold) ?: 0U
     }

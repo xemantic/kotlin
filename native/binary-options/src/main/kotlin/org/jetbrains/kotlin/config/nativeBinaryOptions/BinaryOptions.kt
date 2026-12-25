@@ -119,6 +119,12 @@ object BinaryOptions : BinaryOptionRegistry() {
     // Note: the optimized stdlib cache still could benefit from it.
     val preCodegenInlineThreshold by uintOption(CachePolicy.NOT_PROPAGATED)
 
+    /** Make a binary that writes a profile of its run (`LLVM_PROFILE_FILE`). It has to be linked with `libclang_rt.profile.a`. */
+    val pgoInstrument by booleanOption(CachePolicy.NOT_PROPAGATED)
+
+    /** Path to a profile, merged with `llvm-profdata`, to optimize with. */
+    val pgoProfile by stringOption(CachePolicy.NOT_PROPAGATED)
+
     val enableDebugTransparentStepping by booleanOption(CachePolicy.AFFECTS_CODEGEN)
 
     // Affects the debug info in the caches, but the path is specific to the build, so making it a part of the cache flavor
