@@ -49,6 +49,10 @@ Custom LLVM passes live in the [Passes](src/main/cpp/Passes) directory:
   (`kotlin-inline-frames`) after it.
 - `RemoveAcyclicSafepointsPass` (`kotlin-remove-acyclic-sp`): module pass, that keeps prologue safepoints only in
   functions on a cycle of the call graph. Needs the whole program.
+- `StripMineSafepointsPass` (`kotlin-strip-mine-sp`): function pass, that moves safepoints out of the innermost
+  loops that call nothing: such a loop gets an outer loop with the safepoint, and leaves for it after at most
+  256 iterations. Needs `KeepLoopSafepointsPass` (`kotlin-keep-loop-sp`) before the optimizations, so that loop
+  safepoints are not inlined by then, and `InlineLoopSafepointsPass` (`kotlin-inline-loop-sp`) after it.
 - External calls checker instrumentation ([docs](../runtime/src/externalCallsChecker))
   - `ModuleCallsCheckerPass` (`kotlin-calls-checker-module`): module pass; creates module contructor; should be run after DCE
   - `CallsCheckerPass` (`kotlin-calls-checker`): function pass; performs the instrumentation

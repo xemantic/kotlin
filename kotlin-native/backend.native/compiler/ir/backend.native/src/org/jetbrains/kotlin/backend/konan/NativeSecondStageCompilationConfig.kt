@@ -441,6 +441,7 @@ class NativeSecondStageCompilationConfig(override val configuration: CompilerCon
 
     val shrinkFrames: Boolean get() = configuration.get(BinaryOptions.shrinkFrames) ?: true
     val removeAcyclicSafepoints: Boolean get() = configuration.get(BinaryOptions.removeAcyclicSafepoints) ?: true
+    val stripMineSafepoints: Boolean get() = configuration.get(BinaryOptions.stripMineSafepoints) ?: true
 
     val preCodegenInlineThreshold: UInt by lazy {
         configuration.get(BinaryOptions.preCodegenInlineThreshold) ?: 0U

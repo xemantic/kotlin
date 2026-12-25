@@ -125,6 +125,9 @@ object BinaryOptions : BinaryOptionRegistry() {
     /** Remove the prologue safepoints that are not on a cycle of the call graph. Only for optimized binaries. */
     val removeAcyclicSafepoints by booleanOption(CachePolicy.NOT_PROPAGATED)
 
+    /** Check for GC once per 256 iterations in the innermost loops that call nothing. Only for optimized binaries. */
+    val stripMineSafepoints by booleanOption(CachePolicy.NOT_PROPAGATED)
+
     val enableDebugTransparentStepping by booleanOption(CachePolicy.AFFECTS_CODEGEN)
 
     // Affects the debug info in the caches, but the path is specific to the build, so making it a part of the cache flavor

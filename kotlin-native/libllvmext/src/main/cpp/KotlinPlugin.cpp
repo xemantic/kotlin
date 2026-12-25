@@ -11,6 +11,7 @@
 #include "Passes/RemoveAcyclicSafepoints.h"
 #include "Passes/RemoveRedundantSafepoints.h"
 #include "Passes/ShrinkFrames.h"
+#include "Passes/StripMineSafepoints.h"
 
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Error.h"
@@ -89,6 +90,14 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                     PM.addPass(RemoveAcyclicSafepointsPass());
                     return true;
                   }
+                  if (parsePass(Name, "kotlin-inline-loop-sp")) {
+                    PM.addPass(InlineLoopSafepointsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-keep-loop-sp")) {
+                    PM.addPass(KeepLoopSafepointsPass());
+                    return true;
+                  }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
                     PM.addPass(ModuleCallsCheckerPass());
                     return true;
@@ -114,6 +123,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   }
                   if (parsePass(Name, "kotlin-shrink-frames")) {
                     PM.addPass(ShrinkFramesPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-strip-mine-sp")) {
+                    PM.addPass(StripMineSafepointsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker")) {

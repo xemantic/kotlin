@@ -34,6 +34,7 @@ data class LlvmPassesPipelineConfig(
         val shouldInlineSafepoints: Boolean = false,
         val shrinkFrames: Boolean = false,
         val removeAcyclicSafepoints: Boolean = false,
+        val stripMineSafepoints: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -149,6 +150,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             // Needs the whole program.
             shrinkFrames = stageCompilationConfig.shrinkFrames && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             removeAcyclicSafepoints = stageCompilationConfig.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -248,7 +250,13 @@ class ModuleOptimizationPipeline(
     override val pipelineName = "llvm-default"
     override val passes = buildList {
         if (config.shrinkFrames) add("kotlin-keep-frames")
+        if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
         add(config.modulePasses ?: "default<$optimizationFlag>")
+        if (config.stripMineSafepoints) {
+            // Now it is known what loops really call, and LTO optimizes the loops once more.
+            add("function(kotlin-strip-mine-sp)")
+            add("kotlin-inline-loop-sp")
+        }
     }
 }
 
