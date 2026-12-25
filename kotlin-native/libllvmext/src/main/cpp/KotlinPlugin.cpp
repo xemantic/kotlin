@@ -9,6 +9,7 @@
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
 #include "Passes/RemoveRedundantSafepoints.h"
+#include "Passes/StripMineSafepoints.h"
 
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Error.h"
@@ -75,6 +76,14 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                     PM.addPass(HideSymbolsPass());
                     return true;
                   }
+                  if (parsePass(Name, "kotlin-inline-loop-sp")) {
+                    PM.addPass(InlineLoopSafepointsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-keep-loop-sp")) {
+                    PM.addPass(KeepLoopSafepointsPass());
+                    return true;
+                  }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
                     PM.addPass(ModuleCallsCheckerPass());
                     return true;
@@ -96,6 +105,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   if (auto Param = parsePass(Name, "kotlin-remove-sp",
                                              ParseShouldInlineSafepoints)) {
                     PM.addPass(RemoveRedundantSafepointsPass(*Param));
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-strip-mine-sp")) {
+                    PM.addPass(StripMineSafepointsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker")) {

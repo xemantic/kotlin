@@ -32,6 +32,7 @@ data class LlvmPassesPipelineConfig(
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
+        val stripMineSafepoints: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -144,6 +145,8 @@ internal fun createLTOFinalPipelineConfigFrom(
             sspMode = stageCompilationConfig.stackProtectorMode,
             runLLVMPassesInCompiler = stageCompilationConfig.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
+            // Needs the whole program.
+            stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -241,7 +244,15 @@ class ModuleOptimizationPipeline(
         logger: LoggingContext? = null
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-default"
-    override val passes = listOf(config.modulePasses ?: "default<$optimizationFlag>")
+    override val passes = buildList {
+        if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
+        add(config.modulePasses ?: "default<$optimizationFlag>")
+        if (config.stripMineSafepoints) {
+            // Now it is known what loops really call, and LTO optimizes the loops once more.
+            add("function(kotlin-strip-mine-sp)")
+            add("kotlin-inline-loop-sp")
+        }
+    }
 }
 
 class LTOOptimizationPipeline(
