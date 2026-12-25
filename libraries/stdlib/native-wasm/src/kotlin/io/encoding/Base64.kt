@@ -16,7 +16,8 @@ internal actual inline fun Base64.platformCharsToBytes(source: CharSequence, sta
 @kotlin.internal.InlineOnly
 internal actual inline fun Base64.platformEncodeToString(source: ByteArray, startIndex: Int, endIndex: Int): String {
     val byteResult = encodeToByteArrayImpl(source, startIndex, endIndex)
-    return bytesToStringImpl(byteResult)
+    // All symbols are ASCII.
+    return byteResult.decodeToString()
 }
 
 @SinceKotlin("1.8")
