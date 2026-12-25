@@ -35,6 +35,8 @@ data class LlvmPassesPipelineConfig(
         val shrinkFrames: Boolean = false,
         val removeAcyclicSafepoints: Boolean = false,
         val stripMineSafepoints: Boolean = false,
+        val pgoInstrument: Boolean = false,
+        val pgoProfile: String? = null,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -151,6 +153,8 @@ internal fun createLTOFinalPipelineConfigFrom(
             shrinkFrames = stageCompilationConfig.shrinkFrames && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             removeAcyclicSafepoints = stageCompilationConfig.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            pgoInstrument = stageCompilationConfig.pgoInstrument,
+            pgoProfile = stageCompilationConfig.pgoProfile,
     )
 }
 
@@ -164,6 +168,8 @@ abstract class LlvmOptimizationPipeline(
 
     abstract val pipelineName: String
     abstract val passes: List<String>
+    open val pgoInstrument: Boolean get() = false
+    open val pgoProfile: String? get() = null
 
     val optimizationFlag = when (llvmBackendContext.config.sizeLevel) {
         LlvmSizeLevel.NONE -> "O${llvmBackendContext.config.optimizationLevel.value}"
@@ -199,6 +205,8 @@ abstract class LlvmOptimizationPipeline(
                     Profile = it,
                     SaveIRAfterPasses = config.saveIrAfterPasses.joinToString(",").takeIf { it.isNotEmpty() },
                     SaveIRDirectory = config.saveIrDirectory?.absolutePath,
+                    PGOInstrument = if (pgoInstrument) 1 else 0,
+                    PGOProfile = pgoProfile,
             )
         }
         require(errorCode == null) {
@@ -242,7 +250,7 @@ class MandatoryOptimizationPipeline(
 }
 
 class ModuleOptimizationPipeline(
-        config: LlvmPassesPipelineConfig,
+        private val config: LlvmPassesPipelineConfig,
         llvmBackendContext: LlvmBackendContext,
         performanceManager: PerformanceManager?,
         logger: LoggingContext? = null
@@ -258,6 +266,8 @@ class ModuleOptimizationPipeline(
             add("kotlin-inline-loop-sp")
         }
     }
+    override val pgoInstrument get() = config.pgoInstrument
+    override val pgoProfile get() = config.pgoProfile
 }
 
 class LTOOptimizationPipeline(
@@ -271,7 +281,8 @@ class LTOOptimizationPipeline(
             if (config.ltoPasses != null) listOf(config.ltoPasses)
             else buildList {
                 if (config.internalize) {
-                    add("internalize")
+                    // The profiling runtime looks for this variable to know the kind of the profile.
+                    add(if (config.pgoInstrument) "internalize<preserve-gv=__llvm_profile_raw_version>" else "internalize")
                 }
 
                 if (config.globalDce) {
