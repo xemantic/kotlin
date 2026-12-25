@@ -33,6 +33,7 @@ data class LlvmPassesPipelineConfig(
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
         val shrinkFrames: Boolean = false,
+        val removeAcyclicSafepoints: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -147,6 +148,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
             // Needs the whole program.
             shrinkFrames = stageCompilationConfig.shrinkFrames && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            removeAcyclicSafepoints = stageCompilationConfig.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -324,6 +326,7 @@ class RemoveRedundantSafepointsPipeline(
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-remove-sp"
     override val passes = buildList {
+        if (config.removeAcyclicSafepoints) add("kotlin-remove-acyclic-sp")
         if (config.shrinkFrames) {
             // Prologues of inlined functions left safepoints, where references would have to be in the frame.
             add("function(kotlin-remove-sp)")

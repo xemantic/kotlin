@@ -47,6 +47,8 @@ Custom LLVM passes live in the [Passes](src/main/cpp/Passes) directory:
   see, and enters the others only on the paths that need them. Needs `KeepFramesPass` (`kotlin-keep-frames`) before
   the optimizations, so that entering and leaving a frame are not inlined by then, and `InlineFramesPass`
   (`kotlin-inline-frames`) after it.
+- `RemoveAcyclicSafepointsPass` (`kotlin-remove-acyclic-sp`): module pass, that keeps prologue safepoints only in
+  functions on a cycle of the call graph. Needs the whole program.
 - External calls checker instrumentation ([docs](../runtime/src/externalCallsChecker))
   - `ModuleCallsCheckerPass` (`kotlin-calls-checker-module`): module pass; creates module contructor; should be run after DCE
   - `CallsCheckerPass` (`kotlin-calls-checker`): function pass; performs the instrumentation

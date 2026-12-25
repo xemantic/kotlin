@@ -8,6 +8,7 @@
 #include "Passes/HideSymbols.h"
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
+#include "Passes/RemoveAcyclicSafepoints.h"
 #include "Passes/RemoveRedundantSafepoints.h"
 #include "Passes/ShrinkFrames.h"
 
@@ -82,6 +83,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   }
                   if (parsePass(Name, "kotlin-keep-frames")) {
                     PM.addPass(KeepFramesPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-acyclic-sp")) {
+                    PM.addPass(RemoveAcyclicSafepointsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
