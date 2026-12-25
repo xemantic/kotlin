@@ -6,6 +6,7 @@
 #include "GCApi.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -34,10 +35,31 @@
 #include "gc/GCStatistics.hpp"
 #include "KAssert.h"
 #include "Memory.h"
+#include "PagePool.hpp"
 
 namespace {
 std::atomic<size_t> allocatedBytesCounter;
+
+void unmap(void* ptr, size_t size) noexcept {
+#if KONAN_WINDOWS
+    RuntimeFail("mmap is not available on mingw");
+#else
+    auto result = munmap(ptr, size);
+    RuntimeAssert(result == 0, "Failed to munmap: %s", strerror(errno));
+#endif
 }
+
+#if KONAN_LINUX
+// Only for Linux, where new memory is populated by `mmap`.
+[[clang::require_constant_initialization]] kotlin::alloc::PagePool pagePool{unmap};
+
+// The heap of some programs grows and shrinks over many GC epochs, which can take just milliseconds. So what counts is
+// that memory was not needed for this long, and not that it was not needed for an epoch.
+constexpr auto kMinTrimInterval = std::chrono::seconds(1);
+std::atomic<int64_t> lastTrimNanoseconds = 0;
+#endif
+
+} // namespace
 
 bool kotlin::alloc::ObjectSweepTraits::trySweepElement(uint8_t* object, FinalizerQueue& finalizerQueue, ObjectSweepTraits::GCSweepScope& gcHandle) noexcept {
     auto* heapObject = reinterpret_cast<CustomHeapObject*>(object);
@@ -134,7 +156,10 @@ void* kotlin::alloc::SafeAlloc(uint64_t size) noexcept {
 #if KONAN_WINDOWS
         RuntimeFail("mmap is not available on mingw");
 #elif KONAN_LINUX
-        memory = mmap(nullptr, size, PROT_WRITE | PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE | MAP_POPULATE, -1, 0);
+        memory = pagePool.TryTake(size);
+        if (!memory) {
+            memory = mmap(nullptr, size, PROT_WRITE | PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE | MAP_NORESERVE | MAP_POPULATE, -1, 0);
+        }
         error = memory == MAP_FAILED;
 #elif KONAN_APPLE
         memory = mmap(nullptr, size, PROT_WRITE | PROT_READ, MAP_ANONYMOUS | MAP_PRIVATE, mmapFileDescriptor(), 0);
@@ -160,14 +185,23 @@ void kotlin::alloc::Free(void* ptr, size_t size) noexcept {
     } else if (kotlin::compiler::disableMmap()) {
         free(ptr);
     } else {
-#if KONAN_WINDOWS
-        RuntimeFail("mmap is not available on mingw");
-#else
-        auto result = munmap(ptr, size);
-        RuntimeAssert(result == 0, "Failed to munmap: %s", strerror(errno));
+#if KONAN_LINUX
+        if (!pagePool.TryPut(ptr, size))
 #endif
+        unmap(ptr, size);
     }
     allocatedBytesCounter.fetch_sub(static_cast<size_t>(size), std::memory_order_relaxed);
+}
+
+void kotlin::alloc::ReleaseUnusedMemory() noexcept {
+#if KONAN_LINUX
+    auto now = std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto last = lastTrimNanoseconds.load(std::memory_order_relaxed);
+    if (now - last < std::chrono::nanoseconds(kMinTrimInterval).count()) return;
+    // Only one thread is to trim.
+    if (!lastTrimNanoseconds.compare_exchange_strong(last, now, std::memory_order_relaxed)) return;
+    pagePool.Trim();
+#endif
 }
 
 size_t kotlin::alloc::GetAllocatedBytes() noexcept {

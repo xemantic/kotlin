@@ -51,6 +51,10 @@ void* SafeAlloc(uint64_t size) noexcept;
 
 void Free(void* ptr, size_t size) noexcept;
 
+// Returns to the OS the freed memory that was not needed for a while. To be called after every GC epoch.
+void ReleaseUnusedMemory() noexcept;
+
+// Freed memory that is not returned to the OS yet does not count.
 size_t GetAllocatedBytes() noexcept;
 
 } // namespace kotlin::alloc
