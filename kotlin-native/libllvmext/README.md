@@ -40,6 +40,12 @@ Custom LLVM passes live in the [Passes](src/main/cpp/Passes) directory:
   functions; can be configured as `kotlin-ssp<strong>` or `kotlin-ssp<req>` to apply `sspstrong` or `sspreq`
   respectively; can't simply be done in the code generator, because we want this applied to the runtime
   as well, which is shipped as LLVM bitcode.
+- `RemoveObjectsPass` (`kotlin-remove-objects`): function pass, that replaces objects that don't leave the function with
+  stack memory, which SROA can split; their references get slots in a shadow stack frame. `InlineForObjectsPass`
+  (`kotlin-inline-for-objects`) is a module pass, that also inlines small functions when their calls are all that keeps an
+  object. `KeepObjectsPass` (`kotlin-keep-objects`) keeps allocations recognizable, and adds the removal to the default
+  pipelines that follow it; `InlineAllocationsPass` (`kotlin-inline-allocations`) lets the remaining allocations be inlined.
+  Needs `KeepFramesPass`.
 - `RemoveRedundantSafepointsPass` (`kotlin-remove-sp`): function pass, that removes unnecessary prologue
   safepoints from functions; useful, when run after LLVM inlining; can be configured as
   `kotlin-remove-sp<inline>` to additionally inline the remaining safepoints.
