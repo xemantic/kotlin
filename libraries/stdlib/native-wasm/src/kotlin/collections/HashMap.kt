@@ -84,7 +84,7 @@ public actual class HashMap<K, V> private constructor(
     private var valuesArray: Array<V>?,
     // hash of a key by its index, -1 if a key at that index was removed
     private var presenceArray: IntArray,
-    // (index + 1) of a key by its hash, 0 if there is no key with that hash
+    // (index + 1) of a key and a tag (see `tagOf`) by its hash, 0 if there is no key with that hash
     private var hashArray: IntArray,
     // max length of a collision chain
     private var maxProbeDistance: Int,
@@ -337,8 +337,19 @@ public actual class HashMap<K, V> private constructor(
         return newValuesArray
     }
 
+    // An element of `hashArray` is 0 for a free slot. Otherwise its low bits, as many as the number of a slot has, are the index
+    // of the key + 1, which is always less than `hashSize`. The other bits are a tag: the bits of the scrambled hash code
+    // that the number of the slot doesn't depend on. Most of the other keys met while probing differ in it,
+    // so they are skipped without a call of `equals` and without loading them from memory.
+
     // Null-check for escaping extra boxing for non-nullable keys.
-    private fun hash(key: K) = if (key == null) 0 else (key.hashCode() * MAGIC) ushr hashShift
+    private fun scrambledHash(key: K) = if (key == null) 0 else key.hashCode() * MAGIC
+
+    private fun slotOf(scrambledHash: Int): Int = scrambledHash ushr hashShift
+
+    private fun tagOf(scrambledHash: Int): Int = scrambledHash shl (Int.SIZE_BITS - hashShift)
+
+    private fun hash(key: K) = slotOf(scrambledHash(key))
 
     private fun compact(updateHashArray: Boolean) {
         var i = 0
@@ -351,7 +362,7 @@ public actual class HashMap<K, V> private constructor(
                 if (valuesArray != null) valuesArray[j] = valuesArray[i]
                 if (updateHashArray) {
                     presenceArray[j] = hash
-                    hashArray[hash] = j + 1
+                    hashArray[hash] = (hashArray[hash] and -hashSize) or (j + 1)
                 }
                 j++
             }
@@ -382,12 +393,13 @@ public actual class HashMap<K, V> private constructor(
     }
 
     private fun putRehash(i: Int): Boolean {
-        var hash = hash(keysArray[i])
+        val scrambledHash = scrambledHash(keysArray[i])
+        var hash = slotOf(scrambledHash)
         var probesLeft = maxProbeDistance
         while (true) {
             val index = hashArray[hash]
             if (index == 0) {
-                hashArray[hash] = i + 1
+                hashArray[hash] = tagOf(scrambledHash) or (i + 1)
                 presenceArray[i] = hash
                 return true
             }
@@ -397,12 +409,15 @@ public actual class HashMap<K, V> private constructor(
     }
 
     private fun findKey(key: K): Int {
-        var hash = hash(key)
+        val scrambledHash = scrambledHash(key)
+        val tag = tagOf(scrambledHash)
+        var hash = slotOf(scrambledHash)
         var probesLeft = maxProbeDistance
         while (true) {
-            val index = hashArray[hash]
-            if (index == 0) return TOMBSTONE
-            if (keysArray[index - 1] == key) return index - 1
+            val element = hashArray[hash]
+            if (element == 0) return TOMBSTONE
+            val index = element xor tag // if the tags are equal
+            if (index and -hashSize == 0 && keysArray[index - 1] == key) return index - 1
             if (--probesLeft < 0) return TOMBSTONE
             if (hash-- == 0) hash = hashSize - 1
         }
@@ -419,14 +434,16 @@ public actual class HashMap<K, V> private constructor(
 
     internal fun addKey(key: K): Int {
         checkIsMutable()
+        val scrambledHash = scrambledHash(key)
         retry@ while (true) {
-            var hash = hash(key)
+            val tag = tagOf(scrambledHash)
+            var hash = slotOf(scrambledHash)
             // put is allowed to grow maxProbeDistance with some limits (resize hash on reaching limits)
             val tentativeMaxProbeDistance = (maxProbeDistance * 2).coerceAtMost(hashSize / 2)
             var probeDistance = 0
             while (true) {
-                val index = hashArray[hash]
-                if (index == 0) { // claim or reuse hash slot
+                val element = hashArray[hash]
+                if (element == 0) { // claim or reuse hash slot
                     if (length >= capacity) {
                         ensureExtraCapacity(1)
                         continue@retry
@@ -434,13 +451,14 @@ public actual class HashMap<K, V> private constructor(
                     val putIndex = length++
                     keysArray[putIndex] = key
                     presenceArray[putIndex] = hash
-                    hashArray[hash] = putIndex + 1
+                    hashArray[hash] = tag or (putIndex + 1)
                     _size++
                     registerModification()
                     if (probeDistance > maxProbeDistance) maxProbeDistance = probeDistance
                     return putIndex
                 }
-                if (keysArray[index - 1] == key) {
+                val index = element xor tag // if the tags are equal
+                if (index and -hashSize == 0 && keysArray[index - 1] == key) {
                     return -index
                 }
                 if (++probeDistance > tentativeMaxProbeDistance) {
@@ -476,17 +494,18 @@ public actual class HashMap<K, V> private constructor(
         var probeDistance = 0
         while (true) {
             if (hash-- == 0) hash = hashSize - 1
-            val index = hashArray[hash]
+            val element = hashArray[hash]
             if (++probeDistance > maxProbeDistance) {
                 // too far away - can release the hole, a bad case will not happen
                 hashArray[hole] = 0
                 return
             }
-            if (index == 0) {
+            if (element == 0) {
                 // end of chain - can release the hole, a bad case will not happen
                 hashArray[hole] = 0
                 return
             }
+            val index = element and (hashSize - 1)
             val otherHash = hash(keysArray[index - 1])
             // Bad case:
             //   - <--- [hash] ------ [hole] ------ [otherHash] ---> +
@@ -494,7 +513,7 @@ public actual class HashMap<K, V> private constructor(
             //             probeDistance
             if ((otherHash - hash) and (hashSize - 1) >= probeDistance) {
                 // move otherHash into the hole, move the hole
-                hashArray[hole] = index
+                hashArray[hole] = element
                 presenceArray[index - 1] = hole
                 hole = hash
                 probeDistance = 0
