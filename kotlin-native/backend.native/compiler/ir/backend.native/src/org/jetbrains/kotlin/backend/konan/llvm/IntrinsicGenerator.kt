@@ -6,6 +6,7 @@
 package org.jetbrains.kotlin.backend.konan.llvm
 
 import llvm.*
+import org.jetbrains.kotlin.backend.common.lower.loops.SIGNED_INDUCTION_VARIABLE_INCREMENT
 import org.jetbrains.kotlin.backend.konan.IntrinsicType
 import org.jetbrains.kotlin.backend.konan.KonanFqNames
 import org.jetbrains.kotlin.backend.konan.binaryTypeIsReference
@@ -99,7 +100,10 @@ internal class IntrinsicGenerator(private val environment: IntrinsicGeneratorEnv
     // Assuming that we checked for `TypedIntrinsic` annotation presence.
     private fun FunctionGenerationContext.evaluateCall(callSite: IrCall, args: List<LLVMValueRef>, resultSlot: LLVMValueRef?): LLVMValueRef =
             when (val intrinsicType = getIntrinsicType(callSite)) {
-                IntrinsicType.PLUS -> emitPlus(args)
+                IntrinsicType.PLUS -> if (callSite.origin == SIGNED_INDUCTION_VARIABLE_INCREMENT)
+                    addWithoutSignedWrap(args[0], args[1]) // LLVM then knows that an index, for example, is not negative.
+                else
+                    emitPlus(args)
                 IntrinsicType.MINUS -> emitMinus(args)
                 IntrinsicType.TIMES -> emitTimes(args)
                 IntrinsicType.SIGNED_DIV -> emitSignedDiv(args)
