@@ -12,11 +12,21 @@ import org.jetbrains.kotlin.ir.builders.*
 import org.jetbrains.kotlin.ir.declarations.IrVariable
 import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.IrStatementOrigin
+import org.jetbrains.kotlin.ir.expressions.IrStatementOriginImpl
 import org.jetbrains.kotlin.ir.types.IrSimpleType
 import org.jetbrains.kotlin.ir.types.getClass
 import org.jetbrains.kotlin.ir.types.makeNotNull
 import org.jetbrains.kotlin.ir.util.*
 import org.jetbrains.kotlin.util.OperatorNameConventions
+
+/**
+ * An addition that advances a signed `Int` or `Long` induction variable.
+ *
+ * Whenever its result is used, it hasn't overflowed: if it may overflow, the loop condition compares the loop variable instead
+ * (see [ProgressionLoopHeader.buildLoop]), and the last result is never read.
+ * This doesn't hold for unsigned progressions, whose induction variables are signed as well.
+ */
+val SIGNED_INDUCTION_VARIABLE_INCREMENT by IrStatementOriginImpl
 
 abstract class NumericForLoopHeader<T : NumericHeaderInfo>(
     val headerInfo: T,
@@ -106,11 +116,12 @@ abstract class NumericForLoopHeader<T : NumericHeaderInfo>(
                 it.name == OperatorNameConventions.PLUS &&
                         it.hasShape(dispatchReceiver = true, regularParameters = 1, parameterTypes = listOf(null, stepType))
             }
+            val isSigned = this is IntProgressionType || this is LongProgressionType
             irSet(
                 inductionVariable.symbol, irCallOp(
                     plusFun.symbol, plusFun.returnType,
                     irGet(inductionVariable),
-                    stepExpression.shallowCopy(), IrStatementOrigin.PLUSEQ
+                    stepExpression.shallowCopy(), if (isSigned) SIGNED_INDUCTION_VARIABLE_INCREMENT else IrStatementOrigin.PLUSEQ
                 ), IrStatementOrigin.PLUSEQ
             )
         }
