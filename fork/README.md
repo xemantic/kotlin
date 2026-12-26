@@ -1,11 +1,12 @@
 # Performance fork
 
 This branch, `perf/integration`, is upstream `master` with all the performance changes below. Each of them has a branch of its own, based on upstream
-`master` and independent of the others, so that it can be proposed upstream alone.
+`master` and independent of the others unless noted, so that it can be proposed upstream alone.
 
 | Branch | Change | Turn off with |
 |---|---|---|
 | `perf/native-shrink-frames` | Smaller shadow stack frames, or none | `-Xbinary=shrinkFrames=false` |
+| `perf/native-remove-objects` | Objects that are local after inlining aren't allocated; based on `perf/native-shrink-frames` | `-Xbinary=removeObjects=false` |
 | `perf/native-acyclic-safepoints` | Prologue safepoints only on cycles of the call graph | `-Xbinary=removeAcyclicSafepoints=false` |
 | `perf/native-strip-mine-safepoints` | One safepoint per 256 iterations in simple loops | `-Xbinary=stripMineSafepoints=false` |
 | `perf/native-pgo` | Optimization with a recorded profile | off by default |

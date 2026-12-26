@@ -37,6 +37,7 @@ data class LlvmPassesPipelineConfig(
         val stripMineSafepoints: Boolean = false,
         val pgoInstrument: Boolean = false,
         val pgoProfile: String? = null,
+        val removeObjects: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -155,6 +156,9 @@ internal fun createLTOFinalPipelineConfigFrom(
             stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             pgoInstrument = stageCompilationConfig.pgoInstrument,
             pgoProfile = stageCompilationConfig.pgoProfile,
+            // References of removed objects go to frames, which have to be recognizable.
+            removeObjects = stageCompilationConfig.removeObjects && stageCompilationConfig.shrinkFrames
+                    && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -259,7 +263,10 @@ class ModuleOptimizationPipeline(
     override val passes = buildList {
         if (config.shrinkFrames) add("kotlin-keep-frames")
         if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
+        // Adds the removal to the pipeline that follows.
+        if (config.removeObjects) add("kotlin-keep-objects")
         add(config.modulePasses ?: "default<$optimizationFlag>")
+        if (config.removeObjects) add("kotlin-inline-allocations")
         if (config.stripMineSafepoints) {
             // Now it is known what loops really call, and LTO optimizes the loops once more.
             add("function(kotlin-strip-mine-sp)")

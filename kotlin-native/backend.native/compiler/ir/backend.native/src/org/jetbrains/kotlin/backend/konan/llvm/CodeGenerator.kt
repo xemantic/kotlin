@@ -536,11 +536,10 @@ internal class StackLocalsManagerImpl(
             }
 
             if (!refsOnly) {
-                val bodyPtr = ptrToInt(stackLocal.stackAllocationPtr, codegen.intPtrType)
                 val bodySize = LLVMSizeOfTypeInBits(codegen.llvmTargetData, type).toInt() / 8
                 val serviceInfoSize = runtime.pointerSize
-                val serviceInfoSizeLlvm = LLVMConstInt(codegen.intPtrType, serviceInfoSize.toLong(), 1)!!
-                val bodyWithSkippedServiceInfoPtr = intToPtr(add(bodyPtr, serviceInfoSizeLlvm), llvm.pointerType)
+                // Not by integer arithmetic: LLVM would lose track of the object.
+                val bodyWithSkippedServiceInfoPtr = gep(llvm.int8Type, stackLocal.stackAllocationPtr, llvm.int32(serviceInfoSize))
                 memset(bodyWithSkippedServiceInfoPtr, 0, bodySize - serviceInfoSize)
             }
         }

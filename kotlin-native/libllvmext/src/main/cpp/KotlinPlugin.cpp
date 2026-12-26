@@ -9,6 +9,7 @@
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
 #include "Passes/RemoveAcyclicSafepoints.h"
+#include "Passes/RemoveObjects.h"
 #include "Passes/RemoveRedundantSafepoints.h"
 #include "Passes/ShrinkFrames.h"
 #include "Passes/StripMineSafepoints.h"
@@ -72,8 +73,21 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
   return {LLVM_PLUGIN_API_VERSION, "Kotlin", LLVM_VERSION_STRING,
           [](PassBuilder &PB) {
             PB.registerPipelineParsingCallback(
-                [](StringRef Name, ModulePassManager &PM,
-                   ArrayRef<PassBuilder::PipelineElement>) {
+                [&PB](StringRef Name, ModulePassManager &PM,
+                      ArrayRef<PassBuilder::PipelineElement>) {
+                  if (parsePass(Name, "kotlin-keep-objects")) {
+                    PM.addPass(KeepObjectsPass());
+                    removeObjectsInPipelines(PB);
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-inline-for-objects")) {
+                    PM.addPass(InlineForObjectsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-inline-allocations")) {
+                    PM.addPass(InlineAllocationsPass());
+                    return true;
+                  }
                   if (parsePass(Name, "kotlin-hide-symbols")) {
                     PM.addPass(HideSymbolsPass());
                     return true;
@@ -119,6 +133,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   if (auto Param = parsePass(Name, "kotlin-remove-sp",
                                              ParseShouldInlineSafepoints)) {
                     PM.addPass(RemoveRedundantSafepointsPass(*Param));
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-objects")) {
+                    PM.addPass(RemoveObjectsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-shrink-frames")) {
