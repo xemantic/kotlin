@@ -14,6 +14,7 @@
 #include "llvm/Analysis/CFG.h"
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/LoopInfo.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
@@ -776,8 +777,12 @@ PreservedAnalyses InlineForObjectsPass::run(Module &M,
       bool RoundChanged = Remover.run();
       for (auto *Call : Remover.ToInline) {
         auto *Callee = Call->getCalledFunction();
+        // The runtime may be compiled for other features of the processor.
+        if (!Callee || !AttributeFuncs::areInlineCompatible(F, *Callee) ||
+            !FAM.getResult<TargetIRAnalysis>(F).areInlineCompatible(&F, Callee))
+          continue;
         InlineFunctionInfo IFI;
-        if (Callee && InlineFunction(*Call, IFI).isSuccess()) {
+        if (InlineFunction(*Call, IFI).isSuccess()) {
           AttributeFuncs::mergeAttributesForInlining(F, *Callee);
           ++NumInlined;
           RoundChanged = true;
