@@ -39,7 +39,7 @@ class HashMapTagsTest {
             assertEquals(expected.size, map.size)
         }
         assertEquals(expected.toSet(), map.entries.map { it.key?.id to it.value }.toSet())
-        for ((id, value) in expected) assertEquals(value, map[key(id)])
+        for (entry in expected) assertEquals(entry.second, map[key(entry.first)])
         map.clear()
         for (id in 1..<keys) assertNull(map[key(id)])
     }
