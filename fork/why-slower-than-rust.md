@@ -1,8 +1,9 @@
 # Why is Kotlin/Native slower than Rust?
 
 Measured with the 50 benchmarks of [LangArena](https://github.com/kostya/LangArena) on one x86-64 Linux machine, Rust 1.97 (LLVM 22) against Kotlin 2.5.20-Beta1 with
-the changes of this fork (LLVM 21), best of 2 runs. Without the changes marked as done below, **Kotlin takes 2.0 times as long** (geometric mean; 192 s against 82 s in sum), but the gap is
-uneven: 23 of the 50 are within 30 % of Rust or faster. 63 % of the additional seconds are in eight programs where Rust uses a different
+the changes of this fork (LLVM 21), best of 2 runs. Before object removal, loop counters and hash tags were added, Kotlin took 2.0 times as long (geometric mean; 192 s against 82 s in sum).
+With them, on upstream `master` of December 2026, **it takes 1.84 times as long** (168 s against 82 s). The gap is
+uneven: 26 of the 50 are within 30 % of Rust or faster. About two thirds of the additional seconds are in the programs where Rust uses a different
 library: regular expressions, Base64, JSON and CSV. How much of that is the library and how much the machine code was not separated.
 
 ## Causes, by evidence
@@ -16,7 +17,7 @@ library: regular expressions, Base64, JSON and CSV. How much of that is the libr
 | **Signed indices.** `i % 8` for an `i` that can't be negative still handles negative numbers. | `i and 7` takes 20 % less time in the same loop | Tell LLVM that counters of `for` loops don't overflow | done, `perf/native-loop-counters`: SHA-256 takes 27 % less time |
 | **Shadow stack frames** | see `perf/native-shrink-frames` | | partly done |
 | **Safepoints in loops** | see `perf/native-strip-mine-safepoints`: the sieve takes 17 % less time | Loops with calls still have them | partly done |
-| **Write barrier for a new object.** Storing a reference in a constructor checks whether GC is marking, though there is no old value to protect. | seen in the machine code, its cost was not measured | Leave it out for objects not yet visible to others | open |
+| **Write barrier for a new object.** Storing a reference in a constructor checks whether GC is marking, though there is no old value to protect. | An unsafe build without any write barriers, not only those: 0.6 % faster on average over the programs that still ran correctly. Creating an object with 4 references took 8.8 instead of 8.9 ns, within the noise. | None needed | not worth it |
 | **Hash maps load the keys they pass.** `HashMap` compared every key met while probing, each of them an object somewhere in memory. | A lookup alone, boxed `Long` keys: absent keys 17 to 81 % faster, the more the larger the map; present keys 3 to 5 % slower in small maps and 2 to 20 % faster in large ones | A tag from the hash code next to the index | done, `perf/stdlib-hash-tags` |
 
 ## The searches, n-grams and LZW
