@@ -32,6 +32,9 @@ open internal class JointSet(children: List<AbstractSet>, fSet: FSet) : Abstract
 
     private var children = children.toTypedArray()
 
+    internal val childSets: List<AbstractSet>
+        get() = children.asList()
+
     protected val childrenSize: Int
         get() = children.size
 

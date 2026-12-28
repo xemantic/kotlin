@@ -106,8 +106,14 @@ internal class FinalSet : FSet(0) {
 internal class NonCapFSet(groupIndex: Int) : FSet(groupIndex) {
 
     override fun matches(startIndex: Int, testString: CharSequence, matchResult: MatchResultImpl): Int {
-        matchResult.setConsumed(groupIndex, startIndex - matchResult.getConsumed(groupIndex))
-        return next.matches(startIndex, testString, matchResult)
+        val start = matchResult.getConsumed(groupIndex)
+        matchResult.setConsumed(groupIndex, startIndex - start)
+        val shift = next.matches(startIndex, testString, matchResult)
+        if (shift < 0) {
+            // The group may be tried with another length.
+            matchResult.setConsumed(groupIndex, start)
+        }
+        return shift
     }
 
     override val name: String

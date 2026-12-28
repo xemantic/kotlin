@@ -42,7 +42,7 @@ constructor (internal val input: CharSequence,
     private val consumers = IntArray(nativePattern.consumersCount + 1) { -1 }
 
     // Used by quantifiers to store a count of a quantified expression occurrences.
-    val enterCounters: IntArray = IntArray( maxOf(nativePattern.groupQuantifierCount, 0) )
+    val enterCounters: IntArray = if (nativePattern.groupQuantifierCount > 0) IntArray(nativePattern.groupQuantifierCount) else noCounters
 
     var startIndex: Int = 0
         set (startIndex: Int) {
@@ -91,7 +91,13 @@ constructor (internal val input: CharSequence,
      * Groups are indexed from 1 to `groupCount` and group with the index 0 corresponds to the entire match.
      */
     // Create one object or several ones?
-    override val groups: MatchGroupCollection = object: MatchNamedGroupCollection, AbstractCollection<MatchGroup?>() {
+    override val groups: MatchGroupCollection
+        get() = cachedGroups ?: createGroups().also { cachedGroups = it }
+
+    // Most results aren't asked for their groups.
+    private var cachedGroups: MatchGroupCollection? = null
+
+    private fun createGroups(): MatchGroupCollection = object: MatchNamedGroupCollection, AbstractCollection<MatchGroup?>() {
         override val size: Int
             get() = this@MatchResultImpl.groupCount
 
@@ -251,5 +257,8 @@ constructor (internal val input: CharSequence,
         groupBounds[index * 2] = srtOffset
         groupBounds[index * 2 + 1] = endOffset
     }
-}
 
+    private companion object {
+        val noCounters = IntArray(0)
+    }
+}

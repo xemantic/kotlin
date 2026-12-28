@@ -33,7 +33,7 @@ import kotlin.experimental.ExperimentalNativeApi
 open internal class SequenceSet(substring: CharSequence, val ignoreCase: Boolean = false) : LeafSet() {
 
     /** Represents a character sequence used for matching/searching. */
-    protected val patternString: String = substring.toString()
+    internal val patternString: String = substring.toString()
 
     override val name: String= "sequence: " + patternString
 
