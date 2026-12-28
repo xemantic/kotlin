@@ -75,6 +75,9 @@ internal class Pattern(val pattern: String, flags: Int = 0) {
         startNode.prepareFind()
     }
 
+    /** Tells where to call [startNode].matches when searching. */
+    internal val linearSearch = LinearSearchPool(startNode, hasGroups = capturingGroups.size > 1)
+
     override fun toString(): String = pattern
 
     /** Return true if the pattern has the specified flag */

@@ -178,10 +178,21 @@ public actual class Regex internal constructor(internal val nativePattern: Patte
         if (startIndex < 0 || startIndex > input.length) {
             throw IndexOutOfBoundsException("Start index is out of bounds: $startIndex, input length: ${input.length}")
         }
+        val bounds = nativePattern.linearSearch.find(input, startIndex)
+        if (bounds == LinearSearch.NOT_FOUND.toLong()) return null
+
         val matchResult = MatchResultImpl(input, this)
         matchResult.mode = Mode.FIND
         matchResult.startIndex = startIndex
-        val foundIndex = startNode.find(startIndex, input, matchResult)
+        val foundIndex = when {
+            bounds < 0 -> startNode.find(startIndex, input, matchResult)
+            matchResult.groupCount() == 0 -> {
+                matchResult.updateGroup(0, bounds.toInt(), (bounds shr 32).toInt())
+                bounds.toInt()
+            }
+            startNode.matches(bounds.toInt(), input, matchResult) >= 0 -> bounds.toInt()
+            else -> startNode.find(startIndex, input, matchResult)
+        }
         if (foundIndex >= 0) {
             matchResult.finalizeMatch()
             return matchResult
