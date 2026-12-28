@@ -2,9 +2,10 @@
 
 Measured with the 50 benchmarks of [LangArena](https://github.com/kostya/LangArena) on one x86-64 Linux machine, Rust 1.97 (LLVM 22) against Kotlin 2.5.20-Beta1 with
 the changes of this fork (LLVM 21), best of 2 runs. Before object removal, loop counters and hash tags were added, Kotlin took 2.0 times as long (geometric mean; 192 s against 82 s in sum).
-With them, on upstream `master` of December 2026, **it takes 1.84 times as long** (168 s against 82 s). The gap is
-uneven: 26 of the 50 are within 30 % of Rust or faster. About two thirds of the additional seconds are in the programs where Rust uses a different
-library: regular expressions, Base64, JSON and CSV. How much of that is the library and how much the machine code was not separated.
+With them, on upstream `master` of December 2026, it took 1.84 times as long (168 s against 82 s). With the faster search for
+regular expressions, **it takes about 1.76 times as long** (151 s against 85 s, a single run). The gap is uneven: about half of the 50 are within 30 % of Rust or
+faster. More than half of the additional seconds are in the programs where Rust uses a different
+library: regular expressions, Base64, JSON and CSV. How much of that is the library and how much the machine code was not separated, except for regular expressions, see below.
 
 ## Causes, by evidence
 
@@ -19,6 +20,7 @@ library: regular expressions, Base64, JSON and CSV. How much of that is the libr
 | **Safepoints in loops** | see `perf/native-strip-mine-safepoints`: the sieve takes 17 % less time | Loops with calls still have them | partly done |
 | **Write barrier for a new object.** Storing a reference in a constructor checks whether GC is marking, though there is no old value to protect. | An unsafe build without any write barriers, not only those: 0.6 % faster on average over the programs that still ran correctly. Creating an object with 4 references took 8.8 instead of 8.9 ns, within the noise. | None needed | not worth it |
 | **Hash maps load the keys they pass.** `HashMap` compared every key met while probing, each of them an object somewhere in memory. | A lookup alone, boxed `Long` keys: absent keys 17 to 81 % faster, the more the larger the map; present keys 3 to 5 % slower in small maps and 2 to 20 % faster in large ones | A tag from the hash code next to the index | done, `perf/stdlib-hash-tags` |
+| **Regular expressions are tried at every position.** The nodes of a pattern call each other, once per char and position. | `Etc::LogParser`: 24 to 27 s against 0.43 s | A lazily built automaton, like in the `regex` crate of Rust | done, `perf/stdlib-linear-regex`: 2.0 to 2.5 s |
 
 ## The searches, n-grams and LZW
 
@@ -26,6 +28,22 @@ library: regular expressions, Base64, JSON and CSV. How much of that is the libr
 In the searches and `NGram`, most samples of the main thread are at the first access to an object that has to come from memory: the cell of a maze, its array of neighbors,
 an item of the heap, a boxed key. The programs in Rust have the cells, items and keys themselves in the vector or table, so this is layout again.
 In `LZWEncode`, half of the time goes to searching the map, hashing strings and copying. `Etc::Words` (2.4) also spends time in the map, but was not looked at closely.
+
+## Regular expressions
+
+The 13 patterns of `Etc::LogParser` took 1917 ms for one pass over 7 million chars, now 192 ms, and 56 ms in Rust. Where chars have to be read one after another
+through the table of the automaton, both take about the same: 14 ms each for `\d+\.\d+\.\d+\.35`. Presumably most of the rest is that Rust skips text
+without a match with vector instructions, and that its text has one byte per char instead of two. This was not measured separately.
+
+`Template::Regex` (2.4 times) gains nothing, because groups are still matched by the nodes, one virtual call or more per node and char.
+Only a part of its time is in the regular expression at all, much of the rest is in the map, in allocation and in copying.
+
+Defects of the nodes found by comparing random patterns with Java, which the automaton leaves as they are by not handling such patterns:
+
+- A search for `.+` gives up at the first empty line: `Regex(".+").findAll("a\n\nb")` finds only `a`. 2.5.20-Beta1 has this, too.
+- Reluctant and counted repetitions of groups of varying length, like `(\S{1,3})+?`, sometimes match less often than they have to.
+- `ſ` matches `s` when ignoring case only at some places of a pattern.
+- A group may keep what it matched in a failed attempt.
 
 ## Reading the measurements
 

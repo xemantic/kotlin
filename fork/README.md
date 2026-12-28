@@ -15,17 +15,19 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 | `perf/native-page-pool` | The allocator reuses freed pages (Linux) | |
 | `perf/stdlib-grow-slow-path` | Growing a list or `StringBuilder` is a separate function | |
 | `perf/stdlib-regex-first-char` | Regex search skips impossible positions | |
+| `perf/stdlib-linear-regex` | Regex search with an automaton that reads the text once; based on `perf/stdlib-regex-first-char` | |
 | `perf/stdlib-primitive-sort` | Faster sorting of primitive arrays | |
 | `perf/stdlib-ascii-strings` | ASCII strings from bytes in one go (Base64) | |
 | `perf/stdlib-plain-decimals` | Fast path for plain decimals in `toDouble()` (KT-89738) | |
 | `perf/stdlib-hash-tags` | `HashMap` skips other keys without loading them | |
 
 `master` is an unchanged copy of upstream.
-`perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, `perf/native-remove-objects`, `perf/native-loop-counters`
-and `perf/stdlib-hash-tags`, on top of that release. Kotlin's own native test suites passed there
+`perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, `perf/native-remove-objects`, `perf/native-loop-counters`,
+`perf/stdlib-hash-tags` and `perf/stdlib-linear-regex`, on top of that release. Kotlin's own native test suites passed there
 in optimized mode. Of `perf/integration`, on 27 December 2026, the
 suites `stdlibTest`, `gcTest`, `codegen-box`, `litmus-tests` and `stress` passed in optimized mode, except `testMemoryDump`, which failed before these changes, too.
-So did LangArena, with and without GC stress.
+So did LangArena, with and without GC stress. After `perf/stdlib-linear-regex` was added on 28 December, `stdlibTest` and LangArena
+(without GC stress) passed again, and the library was compiled for Wasm, but not tested there.
 [Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
 
 A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-native:dist :kotlin-native:linux_x64PlatformLibs`
