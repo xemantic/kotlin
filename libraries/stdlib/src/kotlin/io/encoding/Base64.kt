@@ -504,6 +504,19 @@ public open class Base64 private constructor(
                     destinationIndex += groups * bytesPerGroup
                     continue
                 }
+
+                val symbol1 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
+                val symbol2 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
+                val symbol3 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
+                val symbol4 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
+                val bits = (symbol1 shl 18) or (symbol2 shl 12) or (symbol3 shl 6) or symbol4
+                if (bits >= 0) { // all base64 symbols
+                    destination[destinationIndex++] = (bits shr 16).toByte()
+                    destination[destinationIndex++] = (bits shr 8).toByte()
+                    destination[destinationIndex++] = bits.toByte()
+                    continue
+                }
+                sourceIndex -= 4
             }
 
             val symbol = source[sourceIndex].toInt() and 0xFF
@@ -600,28 +613,6 @@ public open class Base64 private constructor(
             destination[destinationIndex++] = encodeMap[(bits ushr 6) and 0x3F]
             destination[destinationIndex++] = encodeMap[bits and 0x3F]
         }
-    }
-
-    /**
-     * Decodes groups of [symbolsPerGroup] symbols until [groups] of them are decoded, or one has a symbol outside the base64 alphabet.
-     * Returns the number of the decoded groups.
-     */
-    internal fun decodeGroupsImpl(source: ByteArray, sourceOffset: Int, destination: ByteArray, destinationOffset: Int, groups: Int): Int {
-        val decodeMap = if (isUrlSafe) base64UrlDecodeMap else base64DecodeMap
-        var sourceIndex = sourceOffset
-        var destinationIndex = destinationOffset
-        for (group in 0 until groups) {
-            val symbol1 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
-            val symbol2 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
-            val symbol3 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
-            val symbol4 = decodeMap[source[sourceIndex++].toInt() and 0xFF]
-            val bits = (symbol1 shl 18) or (symbol2 shl 12) or (symbol3 shl 6) or symbol4
-            if (bits < 0) return group // not all are base64 symbols
-            destination[destinationIndex++] = (bits shr 16).toByte()
-            destination[destinationIndex++] = (bits shr 8).toByte()
-            destination[destinationIndex++] = bits.toByte()
-        }
-        return groups
     }
 
     internal fun charsToBytesImpl(source: CharSequence, startIndex: Int, endIndex: Int): ByteArray {
@@ -879,7 +870,11 @@ internal expect fun Base64.platformEncodeGroups(
     groups: Int
 )
 
-/** See [Base64.decodeGroupsImpl]. The groups must be within the bounds of [source]. */
+/**
+ * Decodes up to [groups] groups of symbols if the platform has a faster way than one after another.
+ * Stops at the latest before a group with a symbol outside the base64 alphabet. Returns the number of the decoded groups, which can always be 0.
+ * The groups must be within the bounds of [source].
+ */
 @SinceKotlin("2.5")
 internal expect fun Base64.platformDecodeGroups(
     source: ByteArray,
