@@ -320,6 +320,19 @@ extern "C" OBJ_GETTER(Kotlin_String_toCharArray, KConstRef string, KRef destinat
     RETURN_OBJ(destination);
 }
 
+// Copies chars as single bytes. `replacement` stands for the chars that don't fit into one.
+extern "C" void Kotlin_String_unsafeCopyToLatin1(KConstRef string, KInt start, KRef destination, KInt size, KByte replacement) {
+    encodingAware(string, [=](auto string) {
+        auto from = (string.begin() + start).ptr();
+        auto out = reinterpret_cast<uint8_t*>(ByteArrayAddressOfElementAt(destination->array(), 0));
+        if constexpr (string.encoding == StringEncoding::kLatin1) {
+            std::copy_n(from, size, out);
+        } else {
+            std::transform(from, from + size, out, [=](KChar c) { return c <= 0xFF ? static_cast<uint8_t>(c) : replacement; });
+        }
+    });
+}
+
 extern "C" OBJ_GETTER(Kotlin_String_subSequence, KConstRef thiz, KInt startIndex, KInt endIndex) {
     return encodingAware(thiz, [=](auto thiz) {
         if (startIndex < 0 || static_cast<uint32_t>(endIndex) > thiz.sizeInChars() || startIndex > endIndex) {

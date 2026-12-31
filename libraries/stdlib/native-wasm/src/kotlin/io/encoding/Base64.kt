@@ -7,13 +7,6 @@ package kotlin.io.encoding
 
 @SinceKotlin("1.8")
 @kotlin.internal.InlineOnly
-internal actual inline fun Base64.platformCharsToBytes(source: CharSequence, startIndex: Int, endIndex: Int): ByteArray {
-    return charsToBytesImpl(source, startIndex, endIndex)
-}
-
-
-@SinceKotlin("1.8")
-@kotlin.internal.InlineOnly
 internal actual inline fun Base64.platformEncodeToString(source: ByteArray, startIndex: Int, endIndex: Int): String {
     val byteResult = encodeToByteArrayImpl(source, startIndex, endIndex)
     // All symbols are ASCII.

@@ -8,6 +8,7 @@ package test.io.encoding
 import kotlin.test.*
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.Base64.PaddingOption.*
+import kotlin.random.Random
 
 class Base64Test {
 
@@ -368,6 +369,64 @@ class Base64Test {
             // inserts line separator, but not to the end of the output
             val expected = "Zm9vYmFy".repeat(100).chunked(lineLength).joinToString(separator = "\r\n")
             testEncode(codec, "foobar".repeat(100).encodeToByteArray(), expected)
+        }
+    }
+
+    /** Encodes one bit after the other. */
+    private fun simpleEncode(bytes: ByteArray, alphabet: String): String = buildString {
+        val bits = bytes.joinToString("") { (it.toInt() and 0xFF).toString(2).padStart(8, '0') }
+        bits.chunked(6).forEach { append(alphabet[it.padEnd(6, '0').toInt(2)]) }
+        while (length % 4 != 0) append('=')
+    }
+
+    // Many groups can be processed at once, so each length and each position matters.
+    @Test
+    fun longInputs() {
+        val random = Random(1)
+        for ([codec, alphabet] in listOf(Base64.Default to basicAlphabet, Base64.UrlSafe to urlSafeAlphabet)) {
+            for (size in (0..130) + listOf(1000, 200_000)) {
+                val bytes = random.nextBytes(size)
+                val symbols = simpleEncode(bytes, alphabet)
+                testCoding(codec, bytes, symbols)
+                assertContentEquals(bytes, codec.decode(StringBuilder(symbols)))
+                assertContentEquals(bytes, codec.decode("ä€$symbols=", 2, 2 + symbols.length))
+
+                // Nothing else is changed in the destination.
+                val encoded = ByteArray(symbols.length + 40) { 7 }
+                assertEquals(symbols.length, codec.encodeIntoByteArray(byteArrayOf(1) + bytes + 2, encoded, 5, 1, 1 + size))
+                assertContentEquals(ByteArray(5) { 7 } + symbols.encodeToByteArray() + ByteArray(35) { 7 }, encoded)
+                val decoded = ByteArray(size + 40) { 7 }
+                assertEquals(size, codec.decodeIntoByteArray("+$symbols+".encodeToByteArray(), decoded, 5, 1, 1 + symbols.length))
+                assertContentEquals(ByteArray(5) { 7 } + bytes + ByteArray(35) { 7 }, decoded)
+            }
+        }
+    }
+
+    @Test
+    fun illegalSymbolInLongInput() {
+        val symbols = "Zm9vYmFy".repeat(20)
+        for ([codec, illegal] in listOf(Base64.Default to "-_\u0000\n?\u00C1\u0141\uFF41", Base64.UrlSafe to "+/\u0000\n?\u00C1\u0141\uFF41")) {
+            for (index in symbols.indices) {
+                for (symbol in illegal) {
+                    val input = symbols.replaceRange(index, index + 1, symbol.toString())
+                    val exception = assertFailsWith<IllegalArgumentException> { codec.decode(input) }
+                    assertTrue(exception.message!!.endsWith(" at index $index"), exception.message)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun ignoredSymbolsInLongInput() {
+        val random = Random(1)
+        repeat(300) {
+            val bytes = random.nextBytes(random.nextInt(300))
+            val symbols = StringBuilder(Base64.Default.encode(bytes))
+            repeat(random.nextInt(6)) { symbols.insert(random.nextInt(symbols.length + 1), "\r\n-\u00C1\u0141".random(random)) }
+            assertContentEquals(bytes, Base64.Mime.decode(symbols.toString()))
+            val destination = ByteArray(bytes.size + 40) { 7 }
+            assertEquals(bytes.size, Base64.Mime.decodeIntoByteArray(symbols.toString(), destination))
+            assertContentEquals(bytes + ByteArray(40) { 7 }, destination)
         }
     }
 
