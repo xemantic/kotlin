@@ -13,9 +13,12 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 | `perf/native-pgo` | Optimization with a recorded profile | off by default |
 | `perf/native-thread-local-constants` | No file initialization for thread-local constants | |
 | `perf/native-page-pool` | The allocator reuses freed pages (Linux) | |
+| `perf/native-utf16-strings` | The encoding of a string isn't read if all are UTF-16 | |
+| `perf/stdlib-double-to-string` | Doubles with up to 15 digits are converted to strings directly | |
 | `perf/stdlib-grow-slow-path` | Growing a list or `StringBuilder` is a separate function | |
 | `perf/stdlib-regex-first-char` | Regex search skips impossible positions | |
 | `fix/regex-dot-plus` | A regex search for `.+` goes on after an empty line | |
+| `fix/regex-letter-alternation` | An alternative like `a\s` in `x\|a\s` isn't cut off | |
 | `perf/stdlib-linear-regex` | Regex search with an automaton that reads the text once; based on `perf/stdlib-regex-first-char` and `fix/regex-dot-plus` | |
 | `perf/stdlib-primitive-sort` | Faster sorting of primitive arrays | |
 | `perf/stdlib-ascii-strings` | ASCII strings from bytes in one go (Base64) | |
@@ -25,11 +28,11 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 
 `master` is an unchanged copy of upstream.
 `perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, `perf/native-remove-objects`, `perf/native-loop-counters`,
-`perf/stdlib-hash-tags`, `perf/stdlib-linear-regex`, `perf/stdlib-base64-simd` and `fix/regex-dot-plus`, on top of that release. Kotlin's own native test suites passed there
+`perf/stdlib-hash-tags`, `perf/stdlib-linear-regex`, `perf/stdlib-base64-simd`, `perf/native-utf16-strings`, `perf/stdlib-double-to-string` and both `fix/...`, on top of that release. Kotlin's own native test suites passed there
 in optimized mode. Of `perf/integration`, on 27 December 2026, the
 suites `stdlibTest`, `gcTest`, `codegen-box`, `litmus-tests` and `stress` passed in optimized mode, except `testMemoryDump`, which failed before these changes, too.
 So did LangArena, with and without GC stress. After `perf/stdlib-linear-regex` was added on 28 December, `stdlibTest` and LangArena
-(without GC stress) passed again, and so they did after `perf/stdlib-base64-simd` and `fix/regex-dot-plus` on 31 December, with the tests of the C++ runtime.
+(without GC stress) passed again, and so they did after `perf/stdlib-base64-simd` and the other topics of 31 December, with the tests of the C++ runtime.
 The library was compiled for Wasm, but not tested there.
 [Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
 

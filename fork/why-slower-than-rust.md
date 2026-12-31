@@ -3,7 +3,8 @@
 Measured with the 50 benchmarks of [LangArena](https://github.com/kostya/LangArena) on one x86-64 Linux machine, Rust 1.97 (LLVM 22) against Kotlin 2.5.20-Beta1 with
 the changes of this fork (LLVM 21), best of 2 runs. Before object removal, loop counters and hash tags were added, Kotlin took 2.0 times as long (geometric mean; 192 s against 82 s in sum).
 With them, on upstream `master` of December 2026, it took 1.84 times as long (168 s against 82 s). With the faster search for
-regular expressions, it took about 1.76 times as long, and with vector instructions for Base64 **about 1.63 times** (140 s against 84 s; single runs). The gap is uneven: about half of the 50 are within 30 % of Rust or
+regular expressions, it took about 1.76 times as long, and with vector instructions for Base64 about 1.63 times. With faster string access and
+number conversion, and the [fork of kotlinx.serialization](https://github.com/xemantic/kotlinx.serialization/tree/perf/integration/fork), it is **about 1.6 times** (135 s against 88 s; single runs). The gap is uneven: about half of the 50 are within 30 % of Rust or
 faster. More than half of the additional seconds are in the programs where Rust uses a different
 library: regular expressions, Base64, JSON and CSV. How much of that is the library and how much the machine code was not separated, except for regular expressions, see below.
 
@@ -36,6 +37,23 @@ with AVX2, SSE 4.1 or NEON, as it already does for the hash codes of strings (`p
 A quarter of the time to encode, and less than half of the time to decode, is now spent on Base64 itself. The rest is the conversion between bytes and a string with
 two bytes per char, and clearing or copying memory. Rust's strings are the bytes themselves.
 
+## Strings and JSON
+
+`string[i]` and `string.length` decoded the header of the string for each char, to find out whether it has one or two bytes per char. Strings with one byte per char
+only exist if the binary option `latin1Strings` is on, which the runtime knows as a constant (`perf/native-utf16-strings`). `CSV::Parse` takes about 15 % less time.
+
+`Double.toString()` computed digit after digit for each number. A number with up to 15 digits now takes 75 instead of 223 ns, with the same
+result for 247 million values (`perf/stdlib-double-to-string`).
+
+| | Before | These two | And the fork of serialization | Rust |
+|---|---|---|---|---|
+| `Json::Generate` | 5.8 s | 3.6 s | 2.7 s | 0.5 s |
+| `Json::ParseMapping` | 6.9 s | 6.1 s | 3.0 s | 0.6 s |
+| `Json::ParseDom` | 3.6 s | 3.2 s | 3.4 s | 2.7 s |
+
+What is left is spread over many small functions. Presumably the main reason is that `serde` generates code for each class and format, while kotlinx.serialization goes through
+interfaces: an encoder, a descriptor and a serializer are called for each property. This was not measured separately.
+
 ## The searches, n-grams and LZW
 
 `Graph::AStar` (3.4 times), `Maze::BFS` and `Maze::AStar` (2.6 to 2.8), `Distance::NGram` (2.9) and `Compress::LZWEncode` (2.3) were profiled.
@@ -55,8 +73,8 @@ Only a part of its time is in the regular expression at all, much of the rest is
 Defects of the nodes found by comparing random patterns with Java, which the automaton leaves as they are by not handling such patterns:
 
 - A search for `.+` gave up at the first empty line: `Regex(".+").findAll("a\n\nb")` found only `a`. 2.5.20-Beta1 has this, too. Fixed in `fix/regex-dot-plus`.
-- `x|a\s` is read as `x|a`, so `Regex("x|a\\s").find("a")` finds `a` instead of nothing. 2.5.20-Beta1 has this, too. `Pattern.processAlternations` takes a class
-  like `\s` or `\d` after the letter for the end of the pattern, because `lookAhead` is 0 for both.
+- `x|a\s` was read as `x|a`, so `Regex("x|a\\s").find("a")` found `a` instead of nothing. 2.5.20-Beta1 has this, too. `Pattern.processAlternations` took a class
+  like `\s` or `\d` after the letter for the end of the pattern, because `lookAhead` is 0 for both. Fixed in `fix/regex-letter-alternation`.
 - With `MULTILINE`, `$` also matches between `\r` and `\n`.
 - Reluctant and counted repetitions of groups of varying length, like `(\S{1,3})+?`, sometimes match less often than they have to.
 - `ſ` matches `s` when ignoring case only at some places of a pattern.
