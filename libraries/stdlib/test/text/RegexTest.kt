@@ -330,6 +330,22 @@ class RegexTest {
         assertEquals(listOf("test", "", "Line"), matchedValues)
     }
 
+    @Test fun dotPlusSkipsEmptyLines() {
+        fun values(pattern: String, input: String) = pattern.toRegex().findAll(input).map { it.value }.toList()
+
+        assertEquals("abc", ".+".toRegex().find("\nabc")?.value)
+        assertEquals(listOf("a", "b", "c"), values(".+", "a\n\nb\nc"))
+        assertEquals(listOf("a", "b"), values(".+", "\n\r\n\na\r\n\r\nb\n\n"))
+        assertEquals(emptyList(), values(".+", "\n\n"))
+        assertEquals(emptyList(), values(".+", ""))
+        // The first occurrence of what comes next is at the start of a line.
+        assertEquals(listOf("ab"), values(".+b", "b\nab"))
+        assertEquals(listOf("bb"), values(".+b", "b\nbb\nb"))
+        assertEquals(listOf("a\n", "b\n"), values(".+\\n", "a\n\nb\n\n"))
+        assertEquals(listOf("a", "b"), """(.+)\n""".toRegex().findAll("a\n\nb\n").map { it.groupValues[1] }.toList())
+        assertEquals(listOf("", "a", "", "", "b", ""), values(".*", "\na\n\nb"))
+    }
+
 
     @Test fun matchEntire() {
         val regex = "(\\d)(\\w)".toRegex()
