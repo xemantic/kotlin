@@ -331,6 +331,20 @@ class RegexTest {
     }
 
 
+    @Test fun alternativeStartsWithLetter() {
+        fun values(pattern: String, input: String) = pattern.toRegex().findAll(input).map { it.value }.toList()
+
+        for (pattern in listOf("x|a\\s", "(x|a\\s)", "x|y|a\\s", "x|a[ \\t]", "x|a\\p{Z}")) {
+            assertNull(pattern.toRegex().find("a"), pattern)
+            assertEquals(listOf("a ", "x"), values(pattern, "aba xa"), pattern)
+        }
+        assertEquals(listOf("a12", "x", "a3"), values("x|a\\d+", "aa12xa3"))
+        assertEquals(listOf("a b"), values("x|a\\sb", "a a b"))
+        assertEquals(listOf("x", "a", "b"), values("x|a|b", "xacb"))
+        assertEquals(listOf("xc", "ac"), values("(?:x|a)c", "xcacbc"))
+        assertEquals(listOf("x", "aa"), values("x|a{2}", "xaab"))
+    }
+
     @Test fun matchEntire() {
         val regex = "(\\d)(\\w)".toRegex()
 
