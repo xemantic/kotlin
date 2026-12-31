@@ -54,6 +54,11 @@ size_t encodingUnitSize(StringEncoding encoding) {
 template <typename F /* = R(StringData<*>) */>
 auto encodingAware(KConstRef string, F&& impl) {
     auto header = StringHeader::of(string);
+    // Usually a constant, so that no encoding has to be read from the header.
+    if (!compiler::latin1Strings()) {
+        RuntimeAssert(header->encoding() == StringEncoding::kUTF16, "Latin-1 strings are off");
+        return impl(StringData<StringEncoding::kUTF16>(header));
+    }
     switch (header->encoding()) {
     case StringEncoding::kUTF16: return impl(StringData<StringEncoding::kUTF16>(header));
     case StringEncoding::kLatin1: return impl(StringData<StringEncoding::kLatin1>(header));

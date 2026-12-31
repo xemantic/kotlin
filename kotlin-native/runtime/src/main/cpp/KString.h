@@ -103,7 +103,9 @@ struct FixedLengthUnitStringData {
 
     FixedLengthUnitStringData(const StringHeader* header) :
         data_(reinterpret_cast<const unit*>(header->data())),
-        size_(header->size() / sizeof(unit))
+        size_(sizeof(unit) == sizeof(KChar)
+            ? header->count_ - StringHeader::extraLength(0) / sizeof(KChar) // IGNORE_LAST_BYTE is never set
+            : header->size() / sizeof(unit))
     {}
 
     Iterator begin() const { return {data_}; }
