@@ -3,7 +3,7 @@
 Measured with the 50 benchmarks of [LangArena](https://github.com/kostya/LangArena) on one x86-64 Linux machine, Rust 1.97 (LLVM 22) against Kotlin 2.5.20-Beta1 with
 the changes of this fork (LLVM 21), best of 2 runs. Before object removal, loop counters and hash tags were added, Kotlin took 2.0 times as long (geometric mean; 192 s against 82 s in sum).
 With them, on upstream `master` of December 2026, it took 1.84 times as long (168 s against 82 s). With the faster search for
-regular expressions, **it takes about 1.76 times as long** (151 s against 85 s, a single run). The gap is uneven: about half of the 50 are within 30 % of Rust or
+regular expressions, it took about 1.76 times as long, and with vector instructions for Base64 **about 1.63 times** (140 s against 84 s; single runs). The gap is uneven: about half of the 50 are within 30 % of Rust or
 faster. More than half of the additional seconds are in the programs where Rust uses a different
 library: regular expressions, Base64, JSON and CSV. How much of that is the library and how much the machine code was not separated, except for regular expressions, see below.
 
@@ -21,6 +21,20 @@ library: regular expressions, Base64, JSON and CSV. How much of that is the libr
 | **Write barrier for a new object.** Storing a reference in a constructor checks whether GC is marking, though there is no old value to protect. | An unsafe build without any write barriers, not only those: 0.6 % faster on average over the programs that still ran correctly. Creating an object with 4 references took 8.8 instead of 8.9 ns, within the noise. | None needed | not worth it |
 | **Hash maps load the keys they pass.** `HashMap` compared every key met while probing, each of them an object somewhere in memory. | A lookup alone, boxed `Long` keys: absent keys 17 to 81 % faster, the more the larger the map; present keys 3 to 5 % slower in small maps and 2 to 20 % faster in large ones | A tag from the hash code next to the index | done, `perf/stdlib-hash-tags` |
 | **Regular expressions are tried at every position.** The nodes of a pattern call each other, once per char and position. | `Etc::LogParser`: 24 to 27 s against 0.43 s | A lazily built automaton, like in the `regex` crate of Rust | done, `perf/stdlib-linear-regex`: 2.0 to 2.5 s |
+
+## Base64
+
+Rust uses the crate `base64-simd` here, which has a version for AVX2 and chooses it at run time. The loops of Kotlin's library handled one group of
+symbols after another with 12 bounds checks for each, and to decode a string looked up its encoding for every char. Now whole groups are handled in the runtime
+with AVX2, SSE 4.1 or NEON, as it already does for the hash codes of strings (`perf/stdlib-base64-simd`):
+
+| | Before | Now | Rust |
+|---|---|---|---|
+| `Base64::Encode` | 5.5 s | 1.2 s | 0.43 s |
+| `Base64::Decode` | 7.9 s | 1.1 s | 0.46 s |
+
+A quarter of the time to encode, and less than half of the time to decode, is now spent on Base64 itself. The rest is the conversion between bytes and a string with
+two bytes per char, and clearing or copying memory. Rust's strings are the bytes themselves.
 
 ## The searches, n-grams and LZW
 
@@ -40,7 +54,10 @@ Only a part of its time is in the regular expression at all, much of the rest is
 
 Defects of the nodes found by comparing random patterns with Java, which the automaton leaves as they are by not handling such patterns:
 
-- A search for `.+` gives up at the first empty line: `Regex(".+").findAll("a\n\nb")` finds only `a`. 2.5.20-Beta1 has this, too.
+- A search for `.+` gave up at the first empty line: `Regex(".+").findAll("a\n\nb")` found only `a`. 2.5.20-Beta1 has this, too. Fixed in `fix/regex-dot-plus`.
+- `x|a\s` is read as `x|a`, so `Regex("x|a\\s").find("a")` finds `a` instead of nothing. 2.5.20-Beta1 has this, too. `Pattern.processAlternations` takes a class
+  like `\s` or `\d` after the letter for the end of the pattern, because `lookAhead` is 0 for both.
+- With `MULTILINE`, `$` also matches between `\r` and `\n`.
 - Reluctant and counted repetitions of groups of varying length, like `(\S{1,3})+?`, sometimes match less often than they have to.
 - `ſ` matches `s` when ignoring case only at some places of a pattern.
 - A group may keep what it matched in a failed attempt.

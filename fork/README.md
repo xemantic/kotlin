@@ -15,25 +15,29 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 | `perf/native-page-pool` | The allocator reuses freed pages (Linux) | |
 | `perf/stdlib-grow-slow-path` | Growing a list or `StringBuilder` is a separate function | |
 | `perf/stdlib-regex-first-char` | Regex search skips impossible positions | |
-| `perf/stdlib-linear-regex` | Regex search with an automaton that reads the text once; based on `perf/stdlib-regex-first-char` | |
+| `fix/regex-dot-plus` | A regex search for `.+` goes on after an empty line | |
+| `perf/stdlib-linear-regex` | Regex search with an automaton that reads the text once; based on `perf/stdlib-regex-first-char` and `fix/regex-dot-plus` | |
 | `perf/stdlib-primitive-sort` | Faster sorting of primitive arrays | |
 | `perf/stdlib-ascii-strings` | ASCII strings from bytes in one go (Base64) | |
+| `perf/stdlib-base64-simd` | Base64 with AVX2, SSE 4.1 or NEON; based on `perf/stdlib-ascii-strings` | |
 | `perf/stdlib-plain-decimals` | Fast path for plain decimals in `toDouble()` (KT-89738) | |
 | `perf/stdlib-hash-tags` | `HashMap` skips other keys without loading them | |
 
 `master` is an unchanged copy of upstream.
 `perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, `perf/native-remove-objects`, `perf/native-loop-counters`,
-`perf/stdlib-hash-tags` and `perf/stdlib-linear-regex`, on top of that release. Kotlin's own native test suites passed there
+`perf/stdlib-hash-tags`, `perf/stdlib-linear-regex`, `perf/stdlib-base64-simd` and `fix/regex-dot-plus`, on top of that release. Kotlin's own native test suites passed there
 in optimized mode. Of `perf/integration`, on 27 December 2026, the
 suites `stdlibTest`, `gcTest`, `codegen-box`, `litmus-tests` and `stress` passed in optimized mode, except `testMemoryDump`, which failed before these changes, too.
 So did LangArena, with and without GC stress. After `perf/stdlib-linear-regex` was added on 28 December, `stdlibTest` and LangArena
-(without GC stress) passed again, and the library was compiled for Wasm, but not tested there.
+(without GC stress) passed again, and so they did after `perf/stdlib-base64-simd` and `fix/regex-dot-plus` on 31 December, with the tests of the C++ runtime.
+The library was compiled for Wasm, but not tested there.
 [Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
 
 A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-native:dist :kotlin-native:linux_x64PlatformLibs`
 
 ## Rules
 
+- Topics are called `perf/...`, or `fix/...` if they correct a result.
 - A fix goes to its topic branch first, and from there to `perf/integration` by a merge. Only `fork/` and resolved conflicts are changed here directly.
 - `fork/update.sh upstream master` merges upstream into each topic, and all of them here. Published branches are never rebased.
 - `git diff master...perf/<topic>` is the change to propose. A topic that upstream has taken is deleted.

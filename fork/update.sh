@@ -7,7 +7,7 @@ remote=$1 branch=$2
 git config rerere.enabled true
 git fetch "$remote" "$branch"
 upstream=$(git rev-parse FETCH_HEAD)
-topics=$(git for-each-ref --format='%(refname:short)' 'refs/heads/perf/*' | grep -v '^perf/integration')
+topics=$(git for-each-ref --format='%(refname:short)' 'refs/heads/fix/*' 'refs/heads/perf/*' | grep -v '^perf/integration')
 merge() { # BRANCH WHAT NAME
     git merge-base --is-ancestor "$2" "$1" && return
     git switch -q "$1"
