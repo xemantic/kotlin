@@ -463,7 +463,6 @@ internal class SearchProgram private constructor(pattern: AbstractSet, hasGroups
     val prefixChars = IntArray(LinearSearch.PAGE_SIZE)
 
     init {
-        if (isFoundByDotPlus(pattern)) throw Unsupported()
         // The string is found quickly anyway, and what follows has to be matched again to get the groups.
         if (firstString != null && hasGroups) throw Unsupported()
         val match = addNode(FORK, MATCH, MATCH)
@@ -631,14 +630,6 @@ internal class SearchProgram private constructor(pattern: AbstractSet, hasGroups
         }
         for (count in 0 until min) result = once(result)
         return result
-    }
-
-    /** [DotQuantifierSet.find] gives up at an empty line, which must not depend on the way of searching. */
-    private fun isFoundByDotPlus(set: AbstractSet): Boolean = when (set) {
-        is SingleSet -> isFoundByDotPlus(set.kid)
-        is DotQuantifierSet -> set.type.toChar() == '+' || isFoundByDotPlus(set.next)
-        is UnifiedQuantifierSet -> isFoundByDotPlus(set.next)
-        else -> false
     }
 
     /** Returns true if no char has to be read between the two nodes. */

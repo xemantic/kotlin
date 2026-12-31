@@ -62,6 +62,9 @@ class LinearSearchTest {
         check("a[^b]*b", text)
         check("a.*b", text)
         check("a.*?b", text)
+        check(".+", text)
+        check(".+b", text)
+        check("[ab].+\\n", text)
         check("(?:ab|c)+a", text)
         check("(?:[ab]+\\.)+c", text)
         check("[abc]+\\.[abc]+\\.a", text)
@@ -148,7 +151,7 @@ class LinearSearchTest {
 
     @Test
     fun unsupportedPatterns() {
-        for (pattern in listOf("a*", "a|", "(a)\\1", "^a", "a$", "\\ba", "(?=a)a", "(?!a)b", "(?<=a)b", "(?>a+)b", "a++b", "(?:ab?)+?c", ".+", "ab(c)")) {
+        for (pattern in listOf("a*", "a|", "(a)\\1", "^a", "a$", "\\ba", "(?=a)a", "(?!a)b", "(?<=a)b", "(?>a+)b", "a++b", "(?:ab?)+?c", "ab(c)")) {
             assertFalse(isSupported(pattern), pattern)
         }
     }
