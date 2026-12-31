@@ -308,6 +308,9 @@ internal class NumberConverter {
             get() = NumberConverter()
 
         fun convert(input: Double): String {
+            if (input >= 1e-3 && input < 1e7 || input <= -1e-3 && input > -1e7) {
+                kotlin.internal.dtoa.shortDecimalToString(input)?.let { return it }
+            }
             return converter.convertDouble(input)
         }
 
