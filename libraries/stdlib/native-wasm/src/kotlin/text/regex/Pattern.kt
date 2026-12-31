@@ -88,7 +88,7 @@ internal class Pattern(val pattern: String, flags: Int = 0) {
     private fun processAlternations(last: AbstractSet): AbstractSet {
         val auxRange = CharClass(hasFlag(Pattern.CASE_INSENSITIVE))
         while (!lexemes.isEmpty() && lexemes.isLetter()
-                && (lexemes.lookAhead == 0
+                && (!lexemes.isNextSpecial && lexemes.lookAhead == 0 // End of a pattern.
                     || lexemes.lookAhead == Lexer.CHAR_VERTICAL_BAR
                     || lexemes.lookAhead == Lexer.CHAR_RIGHT_PARENTHESIS)) {
             auxRange.add(lexemes.next())
