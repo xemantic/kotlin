@@ -79,3 +79,27 @@ internal actual inline fun Base64.platformEncodeToByteArray(
 //        java.util.Base64.getEncoder()
 //    }
 //}
+
+@SinceKotlin("2.5")
+@kotlin.internal.InlineOnly
+internal actual inline fun Base64.platformEncodeGroups(
+    source: ByteArray,
+    sourceOffset: Int,
+    destination: ByteArray,
+    destinationOffset: Int,
+    groups: Int
+) {
+    encodeGroupsImpl(source, sourceOffset, destination, destinationOffset, groups)
+}
+
+@SinceKotlin("2.5")
+@kotlin.internal.InlineOnly
+internal actual inline fun Base64.platformDecodeGroups(
+    source: ByteArray,
+    sourceOffset: Int,
+    destination: ByteArray,
+    destinationOffset: Int,
+    groups: Int
+): Int {
+    return decodeGroupsImpl(source, sourceOffset, destination, destinationOffset, groups)
+}
