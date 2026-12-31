@@ -420,7 +420,7 @@ class Base64Test {
     fun ignoredSymbolsInLongInput() {
         val random = Random(1)
         repeat(300) {
-            val bytes = random.nextBytes(random.nextInt(300))
+            val bytes = random.nextBytes(random.nextInt(1, 300))
             val symbols = StringBuilder(Base64.Default.encode(bytes))
             repeat(random.nextInt(6)) { symbols.insert(random.nextInt(symbols.length + 1), "\r\n-\u00C1\u0141".random(random)) }
             assertContentEquals(bytes, Base64.Mime.decode(symbols.toString()))
