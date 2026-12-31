@@ -100,6 +100,4 @@ internal actual inline fun Base64.platformDecodeGroups(
     destination: ByteArray,
     destinationOffset: Int,
     groups: Int
-): Int {
-    return decodeGroupsImpl(source, sourceOffset, destination, destinationOffset, groups)
-}
+): Int = 0
