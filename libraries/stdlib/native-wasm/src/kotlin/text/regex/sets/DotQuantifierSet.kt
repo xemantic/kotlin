@@ -63,24 +63,30 @@ internal class DotQuantifierSet(
                 return -1
             }
         } else {
-            // 1. find first occurrence of the searched pattern.
-            var nextFound = next.find(startIndex, testString, matchResult)
-            if (nextFound < 0) {
-                return -1
-            }
+            var from = startIndex
+            while (true) {
+                // 1. find first occurrence of the searched pattern.
+                var nextFound = next.find(from, testString, matchResult)
+                if (nextFound < 0) {
+                    return -1
+                }
 
-            // 2. Check if we have other occurrences till the end of line (because .* is greedy and we need the last one).
-            val nextFoundLast = next.findBack(nextFound,
-                    testString.findLineTerminator(nextFound, rightBound),
-                    testString, matchResult)
-            nextFound = maxOf(nextFound, nextFoundLast)
+                // 2. Check if we have other occurrences till the end of line (because .* is greedy and we need the last one).
+                val lineEnd = testString.findLineTerminator(nextFound, rightBound)
+                nextFound = maxOf(nextFound, next.findBack(nextFound, lineEnd, testString, matchResult))
 
-            // 3. Find the left boundary of this search.
-            val leftBound = findBackLineTerminator(startIndex, nextFound, testString)
-            if (type.toChar() == '+' && leftBound + 1 == nextFound) {
-                return -1
+                // 3. Find the left boundary of this search.
+                val leftBound = findBackLineTerminator(from, nextFound, testString)
+                if (type.toChar() != '+' || leftBound + 1 < nextFound) {
+                    return leftBound + 1
+                }
+
+                // 4. .+ needs a char before the searched pattern, and there is none in this line. Go on after its end.
+                if (lineEnd == rightBound) {
+                    return -1
+                }
+                from = lineEnd + 1
             }
-            return leftBound + 1
         }
     }
 
