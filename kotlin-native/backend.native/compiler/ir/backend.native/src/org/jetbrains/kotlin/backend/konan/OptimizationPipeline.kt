@@ -32,6 +32,7 @@ data class LlvmPassesPipelineConfig(
         val saveIrDirectory: java.io.File? = null,
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
+        val removeShortInteropSwitches: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -144,6 +145,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             sspMode = stageCompilationConfig.stackProtectorMode,
             runLLVMPassesInCompiler = stageCompilationConfig.runLLVMPassesInCompiler,
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
+            removeShortInteropSwitches = stageCompilationConfig.removeShortInteropSwitches && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -241,7 +243,10 @@ class ModuleOptimizationPipeline(
         logger: LoggingContext? = null
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-default"
-    override val passes = listOf(config.modulePasses ?: "default<$optimizationFlag>")
+    override val passes = buildList {
+        if (config.removeShortInteropSwitches) add("kotlin-remove-short-interop-switches")
+        add(config.modulePasses ?: "default<$optimizationFlag>")
+    }
 }
 
 class LTOOptimizationPipeline(

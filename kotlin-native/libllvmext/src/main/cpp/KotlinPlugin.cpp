@@ -9,6 +9,7 @@
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
 #include "Passes/RemoveRedundantSafepoints.h"
+#include "Passes/RemoveShortInteropSwitches.h"
 
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Error.h"
@@ -73,6 +74,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                    ArrayRef<PassBuilder::PipelineElement>) {
                   if (parsePass(Name, "kotlin-hide-symbols")) {
                     PM.addPass(HideSymbolsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-short-interop-switches")) {
+                    PM.addPass(RemoveShortInteropSwitchesPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {
