@@ -9,6 +9,7 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 | `perf/native-remove-objects` | Objects that are local after inlining aren't allocated; based on `perf/native-shrink-frames` | `-Xbinary=removeObjects=false` |
 | `perf/native-acyclic-safepoints` | Prologue safepoints only on cycles of the call graph | `-Xbinary=removeAcyclicSafepoints=false` |
 | `perf/native-strip-mine-safepoints` | One safepoint per 256 iterations in simple loops | `-Xbinary=stripMineSafepoints=false` |
+| `perf/native-short-interop` | Short C functions are called without switching the thread state | `-Xbinary=removeShortInteropSwitches=false` |
 | `perf/native-loop-counters` | LLVM is told that counters of `for` loops don't overflow | |
 | `perf/native-pgo` | Optimization with a recorded profile | off by default |
 | `perf/native-thread-local-constants` | No file initialization for thread-local constants | |
@@ -28,12 +29,16 @@ This branch, `perf/integration`, is upstream `master` with all the performance c
 
 `master` is an unchanged copy of upstream.
 `perf/integration-2.5.20-Beta1` has the same changes, except `perf/stdlib-plain-decimals`, `perf/native-remove-objects`, `perf/native-loop-counters`,
-`perf/stdlib-hash-tags`, `perf/stdlib-linear-regex`, `perf/stdlib-base64-simd`, `perf/native-utf16-strings`, `perf/stdlib-double-to-string` and both `fix/...`, on top of that release. Kotlin's own native test suites passed there
+`perf/stdlib-hash-tags`, `perf/stdlib-linear-regex`, `perf/stdlib-base64-simd`, `perf/native-utf16-strings`, `perf/stdlib-double-to-string`, `perf/native-short-interop` and both `fix/...`, on top of that release. Kotlin's own native test suites passed there
 in optimized mode. Of `perf/integration`, on 27 December 2026, the
 suites `stdlibTest`, `gcTest`, `codegen-box`, `litmus-tests` and `stress` passed in optimized mode, except `testMemoryDump`, which failed before these changes, too.
 So did LangArena, with and without GC stress. After `perf/stdlib-linear-regex` was added on 28 December, `stdlibTest` and LangArena
 (without GC stress) passed again, and so they did after `perf/stdlib-base64-simd` and the other topics of 31 December, with the tests of the C++ runtime.
 The library was compiled for Wasm, but not tested there.
+With `perf/native-short-interop`, on 1 January 2027, the five suites passed again, and the C interop, codegen, GC and standalone tests of `:native:native.tests:test` ran
+for the first time, in optimized mode. `testMemoryDump` passes there: it needs the platform libraries, which the task `gcTest` doesn't provide. One test fails,
+`testSingle_tls_load`, because of `perf/native-shrink-frames`: it wants a single load of the thread's data in a function, and there are two now, on paths that exclude each
+other. So each call still loads it at most once, and the most frequent path of that function no longer does. A program with many C calls ran correctly with GC stress. LangArena wasn't run again.
 [Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
 
 A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-native:dist :kotlin-native:linux_x64PlatformLibs`
