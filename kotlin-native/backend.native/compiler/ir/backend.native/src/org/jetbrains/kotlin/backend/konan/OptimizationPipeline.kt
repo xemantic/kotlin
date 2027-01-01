@@ -38,6 +38,7 @@ data class LlvmPassesPipelineConfig(
         val pgoInstrument: Boolean = false,
         val pgoProfile: String? = null,
         val removeObjects: Boolean = false,
+        val removeShortInteropSwitches: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -159,6 +160,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             // References of removed objects go to frames, which have to be recognizable.
             removeObjects = stageCompilationConfig.removeObjects && stageCompilationConfig.shrinkFrames
                     && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            removeShortInteropSwitches = stageCompilationConfig.removeShortInteropSwitches && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -261,6 +263,7 @@ class ModuleOptimizationPipeline(
 ) : LlvmOptimizationPipeline(config, llvmBackendContext, performanceManager, logger) {
     override val pipelineName = "llvm-default"
     override val passes = buildList {
+        if (config.removeShortInteropSwitches) add("kotlin-remove-short-interop-switches")
         if (config.shrinkFrames) add("kotlin-keep-frames")
         if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
         // Adds the removal to the pipeline that follows.

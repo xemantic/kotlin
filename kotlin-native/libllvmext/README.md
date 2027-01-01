@@ -59,6 +59,8 @@ Custom LLVM passes live in the [Passes](src/main/cpp/Passes) directory:
   loops that call nothing: such a loop gets an outer loop with the safepoint, and leaves for it after at most
   256 iterations. Needs `KeepLoopSafepointsPass` (`kotlin-keep-loop-sp`) before the optimizations, so that loop
   safepoints are not inlined by then, and `InlineLoopSafepointsPass` (`kotlin-inline-loop-sp`) after it.
+- `RemoveShortInteropSwitchesPass` (`kotlin-remove-short-interop-switches`): module pass, that removes the switches of
+  the thread state around calls of short C functions. Should be run before inlining.
 - External calls checker instrumentation ([docs](../runtime/src/externalCallsChecker))
   - `ModuleCallsCheckerPass` (`kotlin-calls-checker-module`): module pass; creates module contructor; should be run after DCE
   - `CallsCheckerPass` (`kotlin-calls-checker`): function pass; performs the instrumentation

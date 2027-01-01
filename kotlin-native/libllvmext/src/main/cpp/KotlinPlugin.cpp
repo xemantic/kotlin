@@ -13,6 +13,7 @@
 #include "Passes/RemoveRedundantSafepoints.h"
 #include "Passes/ShrinkFrames.h"
 #include "Passes/StripMineSafepoints.h"
+#include "Passes/RemoveShortInteropSwitches.h"
 
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Error.h"
@@ -110,6 +111,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   }
                   if (parsePass(Name, "kotlin-keep-loop-sp")) {
                     PM.addPass(KeepLoopSafepointsPass());
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-remove-short-interop-switches")) {
+                    PM.addPass(RemoveShortInteropSwitchesPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-calls-checker-module")) {

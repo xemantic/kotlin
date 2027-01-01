@@ -447,6 +447,7 @@ class NativeSecondStageCompilationConfig(override val configuration: CompilerCon
     val pgoProfile: String? get() = configuration.get(BinaryOptions.pgoProfile)
 
     val removeObjects: Boolean get() = configuration.get(BinaryOptions.removeObjects) ?: true
+    val removeShortInteropSwitches: Boolean get() = configuration.get(BinaryOptions.removeShortInteropSwitches) ?: true
 
     val preCodegenInlineThreshold: UInt by lazy {
         configuration.get(BinaryOptions.preCodegenInlineThreshold) ?: 0U
