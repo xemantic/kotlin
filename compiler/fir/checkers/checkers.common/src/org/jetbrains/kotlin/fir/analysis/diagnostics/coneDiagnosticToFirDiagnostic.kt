@@ -378,7 +378,10 @@ private fun ConeInapplicableCandidateError.mapInapplicableCandidateError(
                 positioningStrategyKind = PositioningStrategyKinds.REFERENCE_BY_QUALIFIED,
             )
 
-            else -> genericDiagnostic.takeIf { candidate.symbol !is FirSyntheticFunctionSymbol }
+            else -> genericDiagnostic.takeIf {
+                val symbol = candidate.symbol
+                symbol !is FirSyntheticFunctionSymbol || symbol.kind.preserveConeDiagnostics
+            }
         } ?: continue
     }
 
