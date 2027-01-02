@@ -40,14 +40,11 @@ internal data class DokkaSourceSetImpl(
     override val includes: Set<File> = emptySet(),
     override val reportUndocumented: Boolean = DokkaDefaults.reportUndocumented,
     override val skipEmptyPackages: Boolean = DokkaDefaults.skipEmptyPackages,
-    override val skipDeprecated: Boolean = DokkaDefaults.skipDeprecated,
     override val jdkVersion: Int = DokkaDefaults.jdkVersion,
     override val perPackageOptions: List<PackageOptionsImpl> = mutableListOf(),
     override val languageVersion: String? = null,
     override val apiVersion: String? = null,
-    override val suppressedFiles: Set<File> = emptySet(),
     override val analysisPlatform: Platform = DokkaDefaults.analysisPlatform,
-    override val suppressAnnotatedWith: Set<String> = DokkaDefaults.suppressAnnotatedWith,
 ) : DokkaSourceSet {
 
     override fun equals(other: Any?): Boolean {
@@ -69,6 +66,4 @@ internal data class DokkaModuleDescriptionImpl(
 internal data class PackageOptionsImpl(
     override val matchingRegex: String,
     override val reportUndocumented: Boolean?,
-    override val skipDeprecated: Boolean,
-    override val suppress: Boolean,
 ) : DokkaConfiguration.PackageOptions
