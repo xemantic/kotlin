@@ -32,7 +32,7 @@ class JavaVisibilityFilterTest : BaseAbstractTest() {
             |     private void privateFunction() { }
             | }
             """.trimIndent(),
-            includedVisibility = DokkaDefaults.documentedVisibilities
+            includedVisibility = setOf(KdVisibility.PUBLIC, KdVisibility.PROTECTED)
         ) { module ->
             val clazz = module.first().packages.first().classlikes.filterIsInstance<DClass>().first()
             clazz.properties.also {
@@ -344,8 +344,6 @@ class JavaVisibilityFilterTest : BaseAbstractTest() {
                         PackageOptionsImpl(
                             "basic",
                             reportUndocumented = false,
-                            skipDeprecated = false,
-                            suppress = false,
                         )
                     )
                 }
@@ -363,8 +361,6 @@ class JavaVisibilityFilterTest : BaseAbstractTest() {
                         PackageOptionsImpl(
                             matchingRegex = "basic",
                             reportUndocumented = false,
-                            skipDeprecated = false,
-                            suppress = false,
                         )
                     )
                 }
