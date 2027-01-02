@@ -122,6 +122,9 @@ object BinaryOptions : BinaryOptionRegistry() {
     /** Check for GC once per 256 iterations in the innermost loops that call nothing. Only for optimized binaries. */
     val stripMineSafepoints by booleanOption(CachePolicy.NOT_PROPAGATED)
 
+    /** Take range checks of arrays out of the innermost loops. Only for optimized binaries. */
+    val hoistRangeChecks by booleanOption(CachePolicy.NOT_PROPAGATED)
+
     val enableDebugTransparentStepping by booleanOption(CachePolicy.AFFECTS_CODEGEN)
 
     // Affects the debug info in the caches, but the path is specific to the build, so making it a part of the cache flavor

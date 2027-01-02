@@ -441,6 +441,8 @@ class NativeSecondStageCompilationConfig(override val configuration: CompilerCon
 
     val stripMineSafepoints: Boolean get() = configuration.get(BinaryOptions.stripMineSafepoints) ?: true
 
+    val hoistRangeChecks: Boolean get() = configuration.get(BinaryOptions.hoistRangeChecks) ?: true
+
     val preCodegenInlineThreshold: UInt by lazy {
         configuration.get(BinaryOptions.preCodegenInlineThreshold) ?: 0U
     }

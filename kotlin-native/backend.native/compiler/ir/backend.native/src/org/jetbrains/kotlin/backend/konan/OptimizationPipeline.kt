@@ -33,6 +33,7 @@ data class LlvmPassesPipelineConfig(
         val runLLVMPassesInCompiler: Boolean,
         val shouldInlineSafepoints: Boolean = false,
         val stripMineSafepoints: Boolean = false,
+        val hoistRangeChecks: Boolean = false,
 ) {
     /**
      * Create a copy of [LlvmPassesPipelineConfig] setting up options to dump IR
@@ -147,6 +148,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             shouldInlineSafepoints = context.shouldInlineSafepoints(),
             // Needs the whole program.
             stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            hoistRangeChecks = stageCompilationConfig.hoistRangeChecks && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
     )
 }
 
@@ -247,6 +249,10 @@ class ModuleOptimizationPipeline(
     override val passes = buildList {
         if (config.stripMineSafepoints) add("kotlin-keep-loop-sp")
         add(config.modulePasses ?: "default<$optimizationFlag>")
+        if (config.hoistRangeChecks) {
+            // After inlining, and before loops are split for safepoints. LTO vectorizes what has no checks left.
+            add("function(kotlin-hoist-array-lengths,loop-simplify,lcssa,irce,simplifycfg,instcombine<no-verify-fixpoint>)")
+        }
         if (config.stripMineSafepoints) {
             // Now it is known what loops really call, and LTO optimizes the loops once more.
             add("function(kotlin-strip-mine-sp)")

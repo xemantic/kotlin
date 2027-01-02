@@ -6,6 +6,7 @@
 
 #include "Passes/CallsChecker.h"
 #include "Passes/HideSymbols.h"
+#include "Passes/HoistArrayLengths.h"
 #include "Passes/PrepareStackProtector.h"
 #include "Passes/PrepareThreadSanitizer.h"
 #include "Passes/RemoveRedundantSafepoints.h"
@@ -105,6 +106,10 @@ PassPluginLibraryInfo getKotlinPluginInfo() {
                   if (auto Param = parsePass(Name, "kotlin-remove-sp",
                                              ParseShouldInlineSafepoints)) {
                     PM.addPass(RemoveRedundantSafepointsPass(*Param));
+                    return true;
+                  }
+                  if (parsePass(Name, "kotlin-hoist-array-lengths")) {
+                    PM.addPass(HoistArrayLengthsPass());
                     return true;
                   }
                   if (parsePass(Name, "kotlin-strip-mine-sp")) {
