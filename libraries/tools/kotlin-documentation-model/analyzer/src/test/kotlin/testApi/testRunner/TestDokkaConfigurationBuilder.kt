@@ -100,14 +100,11 @@ internal class DokkaSourceSetBuilder(
     public var includes: List<String> = emptyList(),
     public var reportUndocumented: Boolean = false,
     public var skipEmptyPackages: Boolean = false,
-    public var skipDeprecated: Boolean = false,
     public var jdkVersion: Int = 8,
     public var languageVersion: String? = null,
     public var apiVersion: String? = null,
-    public var suppressedFiles: List<String> = emptyList(),
     public var analysisPlatform: String = "jvm",
     public var perPackageOptions: List<PackageOptionsImpl> = emptyList(),
-    public var suppressAnnotatedWith: Set<String> = DokkaDefaults.suppressAnnotatedWith
 ) {
     @Suppress("DEPRECATION")
     public fun build(): DokkaSourceSetImpl {
@@ -121,13 +118,10 @@ internal class DokkaSourceSetBuilder(
             includes = includes.map(::File).toSet(),
             reportUndocumented = reportUndocumented,
             skipEmptyPackages = skipEmptyPackages,
-            skipDeprecated = skipDeprecated,
             jdkVersion = jdkVersion,
             perPackageOptions = perPackageOptions.toList(),
             languageVersion = languageVersion,
             apiVersion = apiVersion,
-            suppressedFiles = suppressedFiles.map(::File).toSet(),
-            suppressAnnotatedWith = suppressAnnotatedWith,
             analysisPlatform = Platform.fromString(analysisPlatform)
         )
     }
@@ -151,12 +145,10 @@ internal val defaultSourceSet: DokkaSourceSetImpl = DokkaSourceSetImpl(
     includes = emptySet(),
     reportUndocumented = false,
     skipEmptyPackages = true,
-    skipDeprecated = false,
     jdkVersion = 8,
     perPackageOptions = emptyList(),
     languageVersion = null,
     apiVersion = null,
-    suppressedFiles = emptySet(),
     analysisPlatform = Platform.DEFAULT
 )
 

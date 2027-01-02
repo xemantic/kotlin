@@ -26,20 +26,6 @@ internal class DokkaBase : DokkaPlugin() {
         CoreExtensions.documentableMerger providing ::DefaultDocumentableMerger
     }
 
-    val deprecatedDocumentableFilter: Extension<PreMergeDocumentableTransformer, *, *> by extending {
-        preMergeDocumentableTransformer providing ::DeprecatedDocumentableFilterTransformer
-    }
-
-    val suppressedDocumentableFilter: Extension<PreMergeDocumentableTransformer, *, *> by extending {
-        preMergeDocumentableTransformer providing ::SuppressedByConfigurationDocumentableFilterTransformer
-    }
-
-    val suppressedByAnnotationsFilter: Extension<PreMergeDocumentableTransformer, *, *> by extending {
-        preMergeDocumentableTransformer providing ::SuppressedByAnnotationsDocumentableFilterTransformer order {
-            after(suppressedDocumentableFilter)
-        }
-    }
-
     val suppressedBySuppressTagDocumentableFilter: Extension<PreMergeDocumentableTransformer, *, *> by extending {
         preMergeDocumentableTransformer providing ::SuppressTagDocumentableFilter
     }
@@ -51,9 +37,6 @@ internal class DokkaBase : DokkaPlugin() {
     val emptyPackagesFilter: Extension<PreMergeDocumentableTransformer, *, *> by extending {
         preMergeDocumentableTransformer providing ::EmptyPackagesFilterTransformer order {
             after(
-                deprecatedDocumentableFilter,
-                suppressedDocumentableFilter,
-                suppressedByAnnotationsFilter,
                 suppressedBySuppressTagDocumentableFilter,
                 obviousFunctionsVisbilityFilter,
             )
