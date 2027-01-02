@@ -9,7 +9,6 @@ plugins {
 }
 
 dependencies {
-    implementation(project(":generators"))
     implementation(project(":core:util.runtime"))
     implementation(project(":kotlin-stdlib"))
     implementation(project(":compiler:arguments"))
@@ -41,6 +40,8 @@ val generateGradleCompilerTypes by generator(
     description = "Generate Kotlin compiler arguments types Gradle representation"
     args(generatedTypesDir.asFile.absolutePath)
     outputs.dir(generatedTypesDir)
+    // The test verifies that the committed files are up to date, so it must see them before they are regenerated
+    mustRunAfter(tasks.test)
 }
 
 projectTests {
