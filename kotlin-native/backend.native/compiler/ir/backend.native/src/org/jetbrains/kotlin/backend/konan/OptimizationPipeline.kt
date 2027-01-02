@@ -35,6 +35,7 @@ data class LlvmPassesPipelineConfig(
         val shrinkFrames: Boolean = false,
         val removeAcyclicSafepoints: Boolean = false,
         val stripMineSafepoints: Boolean = false,
+        val hoistRangeChecks: Boolean = false,
         val pgoInstrument: Boolean = false,
         val pgoProfile: String? = null,
         val removeObjects: Boolean = false,
@@ -155,6 +156,7 @@ internal fun createLTOFinalPipelineConfigFrom(
             shrinkFrames = stageCompilationConfig.shrinkFrames && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             removeAcyclicSafepoints = stageCompilationConfig.removeAcyclicSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             stripMineSafepoints = stageCompilationConfig.stripMineSafepoints && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
+            hoistRangeChecks = stageCompilationConfig.hoistRangeChecks && closedWorld && context.shouldOptimize() && !stageCompilationConfig.runLLVMPassesInCompiler,
             pgoInstrument = stageCompilationConfig.pgoInstrument,
             pgoProfile = stageCompilationConfig.pgoProfile,
             // References of removed objects go to frames, which have to be recognizable.
@@ -270,6 +272,10 @@ class ModuleOptimizationPipeline(
         if (config.removeObjects) add("kotlin-keep-objects")
         add(config.modulePasses ?: "default<$optimizationFlag>")
         if (config.removeObjects) add("kotlin-inline-allocations")
+        if (config.hoistRangeChecks) {
+            // After inlining, and before loops are split for safepoints. LTO vectorizes what has no checks left.
+            add("function(kotlin-hoist-array-lengths,loop-simplify,lcssa,irce,simplifycfg,instcombine<no-verify-fixpoint>)")
+        }
         if (config.stripMineSafepoints) {
             // Now it is known what loops really call, and LTO optimizes the loops once more.
             add("function(kotlin-strip-mine-sp)")
