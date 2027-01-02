@@ -5,7 +5,6 @@
 
 package org.jetbrains.kotlin.gradle.generators.compilertypes
 
-import org.jetbrains.kotlin.generators.util.GeneratorsFileUtil
 import org.jetbrains.kotlin.utils.Printer
 import java.io.File
 import java.util.logging.Logger
@@ -36,12 +35,18 @@ fun main(args: Array<String>) {
     logger.info("Gen dir: $genDirectory")
 
     generateGradleCompilerTypes(genDirectory) { file, fn ->
-        GeneratorsFileUtil.writeFileIfContentChanged(file, printToString(fn), logNotChanged = false)
+        val content = printToString(fn)
+        if (!file.exists() || file.readText().replace("\r\n", "\n") != content) {
+            file.parentFile.mkdirs()
+            file.writeText(content)
+            logger.info("File written: $file")
+        }
     }
 }
 
 internal fun printToString(fn: Printer.() -> Unit): String {
     val builder = StringBuilder()
     Printer(builder).fn()
-    return builder.toString()
+    // Printer uses the platform line separator; normalize to LF to have stable output on all OSes
+    return builder.toString().replace("\r\n", "\n")
 }
