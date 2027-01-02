@@ -1,4 +1,5 @@
 import gradle.addKgpGradleApiDependency
+import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 
 plugins {
@@ -15,10 +16,11 @@ tasks.compileKotlin {
     compilerOptions.jvmDefault = JvmDefaultMode.ENABLE
 }
 
-sourceSets {
-    "main" {
-        kotlin.srcDir("src/generated/kotlin")
-    }
+kotlin.sourceSets.main {
+    @OptIn(ExperimentalKotlinGradlePluginApi::class)
+    generatedKotlin.srcDir(
+        files("src/generated/kotlin").builtBy(":gradle:generators:gradle-compiler-types:generateGradleCompilerTypes")
+    )
 }
 
 dependencies {

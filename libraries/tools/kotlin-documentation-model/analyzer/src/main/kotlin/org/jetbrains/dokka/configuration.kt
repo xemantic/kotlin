@@ -23,21 +23,12 @@ internal object DokkaDefaults {
     const val suppressGeneratedFiles: Boolean = true
 
     const val skipEmptyPackages: Boolean = true
-    const val skipDeprecated: Boolean = false
 
     const val reportUndocumented: Boolean = false
 
     const val jdkVersion: Int = 8
 
-    val documentedVisibilities: Set<KdVisibility> = setOf(KdVisibility.PUBLIC, KdVisibility.PROTECTED)
-
     val pluginsConfiguration: List<PluginConfigurationImpl> = mutableListOf()
-
-    /**
-     * Default value for [DokkaConfiguration.DokkaSourceSet.suppressAnnotatedWith].
-     */
-    val suppressAnnotatedWith: Set<String> = emptySet()
-
 }
 
 internal enum class Platform(
@@ -161,13 +152,7 @@ internal interface DokkaConfiguration : Serializable {
         val reportUndocumented: Boolean
 
         val perPackageOptions: List<PackageOptions>
-        val suppressedFiles: Set<File>
         val skipEmptyPackages: Boolean
-        val skipDeprecated: Boolean
-        /**
-         * A set of annotation fully qualified names (FQNs) to suppress declarations annotated with.
-         */
-        val suppressAnnotatedWith: Set<String>
     }
 
     interface DokkaModuleDescription : Serializable {
@@ -181,8 +166,6 @@ internal interface DokkaConfiguration : Serializable {
         val matchingRegex: String
 
         val reportUndocumented: Boolean?
-        val skipDeprecated: Boolean
-        val suppress: Boolean
     }
 
 }
