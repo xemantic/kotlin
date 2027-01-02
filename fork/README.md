@@ -42,6 +42,8 @@ for the first time, in optimized mode. `testMemoryDump` passes there: it needs t
 other. So each call still loads it at most once, and the most frequent path of that function no longer does. A program with many C calls ran correctly with GC stress. LangArena wasn't run again.
 With `perf/native-range-checks`, on 2 January 2027, the five suites passed again, except `testMemoryDump` as above, and so did LangArena, with and without GC stress.
 The tests of `:native:native.tests:test` weren't run again.
+After upstream's changes up to 30 December were merged, on 2 January 2027, the five suites and LangArena passed again in the same way.
+The suites start a compiler per core: with 8 cores and 15 GB of memory, add `-Pkotlin.test.junit5.maxParallelForks=4`, and run one suite at a time.
 [Why Kotlin/Native is slower than Rust](why-slower-than-rust.md) tells what is left.
 
 A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-native:dist :kotlin-native:linux_x64PlatformLibs`
@@ -51,6 +53,7 @@ A build that can link programs: `./gradlew -Pkotlin.native.enabled=true :kotlin-
 - Topics are called `perf/...`, or `fix/...` if they correct a result.
 - A fix goes to its topic branch first, and from there to `perf/integration` by a merge. Only `fork/` and resolved conflicts are changed here directly.
 - `fork/update.sh upstream master` merges upstream into each topic, and all of them here. Published branches are never rebased.
+- `fork/status.sh upstream master fork` tells which topics lack upstream changes, are missing here, or aren't pushed.
 - `git diff master...perf/<topic>` is the change to propose. A topic that upstream has taken is deleted.
 - A change to frames, safepoints or the allocator needs, besides the usual tests, a run of real programs with
   `-Xbinary=gcSchedulerType=aggressive -Xbinary=runtimeAssertionsMode=panic`. Kotlin's own tests have missed errors that this finds.
