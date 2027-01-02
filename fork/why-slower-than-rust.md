@@ -19,6 +19,7 @@ library: regular expressions, Base64, JSON and CSV. How much of that is the libr
 | **Signed indices.** `i % 8` for an `i` that can't be negative still handles negative numbers. | `i and 7` takes 20 % less time in the same loop | Tell LLVM that counters of `for` loops don't overflow | done, `perf/native-loop-counters`: SHA-256 takes 27 % less time |
 | **Shadow stack frames** | see `perf/native-shrink-frames` | | partly done |
 | **Safepoints in loops** | see `perf/native-strip-mine-safepoints`: the sieve takes 17 % less time | Loops with calls still have them | partly done |
+| **Range checks in loops.** LLVM loaded the length of an array again in each iteration, so it could not take the check out. | Two checks per element in `Matmul`, see below | Load lengths before the loop, and let LLVM's `irce` split it | done for innermost loops, `perf/native-range-checks` |
 | **Each call of C switches the thread's state twice**, with an atomic exchange each, so that the GC needn't wait for the C function. That is also done for functions that are over sooner than the switch. | A C function that loads a `long`, called in a loop: 10.5 ns | No switch for C functions without loops and calls, whose code is known | done, `perf/native-short-interop`: 0.5 ns |
 | **Write barrier for a new object.** Storing a reference in a constructor checks whether GC is marking, though there is no old value to protect. | An unsafe build without any write barriers, not only those: 0.6 % faster on average over the programs that still ran correctly. Creating an object with 4 references took 8.8 instead of 8.9 ns, within the noise. | None needed | not worth it |
 | **Hash maps load the keys they pass.** `HashMap` compared every key met while probing, each of them an object somewhere in memory. | A lookup alone, boxed `Long` keys: absent keys 17 to 81 % faster, the more the larger the map; present keys 3 to 5 % slower in small maps and 2 to 20 % faster in large ones | A tag from the hash code next to the index | done, `perf/stdlib-hash-tags` |
@@ -80,6 +81,25 @@ Defects of the nodes found by comparing random patterns with Java, which the aut
 - Reluctant and counted repetitions of groups of varying length, like `(\S{1,3})+?`, sometimes match less often than they have to.
 - `ſ` matches `s` when ignoring case only at some places of a pattern.
 - A group may keep what it matched in a failed attempt.
+
+## Matrix multiplication and range checks
+
+`sum += a[k] * b[k]` can't be vectorized, because the order of additions matters for the result. Each addition waits 3 cycles for the one before, with or without checks.
+Rust with indices has the same two checks as Kotlin had, and takes as long. Without them (`zip`) Rust is as fast as C. Times of a separate program with 900 x 900 numbers, median of 5:
+
+| | Kotlin before | Kotlin with `perf/native-range-checks` | Rust, indices | Rust, `zip` |
+|---|---|---|---|---|
+| Row by column, as in LangArena | 800 to 820 ms | 730 to 810 ms | 755 to 850 ms | 670 to 690 ms |
+| Loops in the order i, k, j | 760 to 770 ms | 260 to 300 ms | | |
+
+The second order adds to different sums one after another, so it can be vectorized once the checks are gone. The result is the same, bit by bit.
+In C, rows that are allocated one by one cost up to 15 % as well, and the additional exit of a strip-mined loop about 5 %.
+
+LangArena takes 3 % less time (geometric mean, medians of 3 runs each): `LZWEncode` 20 %, `Matmul::T4` 19 %, `Sieve` 17 %, `CacheSimulation` 15 %. Programs are 0.3 % larger.
+
+Checks stay in loops that contain other loops, where the array is not the same in the whole loop, and where a condition or a call comes before the check in the loop.
+
+Clang with `-march=haswell` takes 1.6 times as long as GCC here: it fuses multiplication and addition, and then each addition waits 5 cycles. Kotlin/Native doesn't fuse them.
 
 ## Reading the measurements
 
